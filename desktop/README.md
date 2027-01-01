@@ -62,11 +62,25 @@ The app uses a "sidecar" pattern:
 1. The webview loads the rustfava web UI from localhost
 1. On window close, the server process is terminated
 
+## macOS Signing
+
+Tauri signs the app and both sidecars with Hardened Runtime and applies the same
+`src-tauri/Entitlements.plist` to all of them; it has no per-binary setting.
+`rustfava-server` needs both entitlements:
+
+- `disable-library-validation`: PyInstaller unpacks Python and its extension
+  modules to a temporary directory at startup. Ad hoc signatures have no Team
+  ID, so library validation would refuse to load them.
+- `allow-unsigned-executable-memory`: wasmtime compiles the engine to native
+  code in memory not mapped with `MAP_JIT`. Without this macOS kills the server
+  on the first engine call; `allow-jit` is not enough.
+
 ## Files
 
 - `src/index.html` - Launcher UI with file picker and recent files
 - `src-tauri/src/main.rs` - Tauri app logic (spawn/kill sidecar)
 - `src-tauri/tauri.conf.json` - Tauri configuration
+- `src-tauri/Entitlements.plist` - macOS entitlements (see above)
 - `src-tauri/binaries/` - Sidecar binaries (platform-specific)
 - `build-sidecar.sh` - Script to build PyInstaller sidecar
 
