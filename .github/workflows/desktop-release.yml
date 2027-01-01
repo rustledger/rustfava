@@ -73,15 +73,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Get latest rustledger tag
+      - name: Get pinned rustledger tag
         id: rustledger-tag
         shell: bash
+        # The engine looks for the component of the version it pins, by
+        # filename. Bundling the latest release's instead leaves the frozen app
+        # without its engine whenever the two differ.
         run: |
-          TAG=$(gh release view --repo ${{ env.RUSTLEDGER_REPO }} --json tagName -q '.tagName')
+          TAG=$(grep -oE 'RUSTLEDGER_VERSION = "v[0-9.]+"' src/rustfava/rustledger/engine.py | grep -oE 'v[0-9.]+')
           echo "tag=$TAG" >> $GITHUB_OUTPUT
           echo "Using rustledger $TAG"
-        env:
-          GH_TOKEN: ${{ github.token }}
 
       - name: Download rustledger component WASM from release
         shell: bash
