@@ -57,7 +57,7 @@ SRC = (
 # rustledger's downstream CI deliberately runs these tests against
 # unreleased PR components — a hard equality here turned every upstream
 # minor bump into a red downstream job (rustledger#1755's 3.4 bump).
-MIN_API_VERSION = (6, 0)
+MIN_API_VERSION = (5, 0)
 
 
 def test_version(engine: RustledgerComponentEngine) -> None:

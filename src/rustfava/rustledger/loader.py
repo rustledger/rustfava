@@ -168,7 +168,7 @@ def _attach_missing_balance_diffs(
 
     The journal marks a `balance` as failed by its ``diff`` (computed minus
     asserted). The engine fills it in when it loads a string, but when it loads
-    a file it only reports the failure as an error (rustledger as of v0.26).
+    a file it only reports the failure as an error (rustledger as of v0.25).
     For those assertions the difference is worked out here from the entries:
     what the account and its sub-accounts held in that currency before the day
     of the assertion, with `pad` directives already expanded.

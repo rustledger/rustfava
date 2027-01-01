@@ -60,7 +60,7 @@ from rustfava.rustledger.engine import RustledgerError
 # Matching is by MAJOR, not by exact version: a minor difference in either
 # direction still instantiates, a different major fails. It fails at
 # instantiation, on the IMPORT side ("component imports instance
-# ``rustledger:ledger/host@6.0.0``, but a matching implementation was not
+# ``rustledger:ledger/host@5.0.0``, but a matching implementation was not
 # found"), because ``_HOST`` below names the instance the linker offers.
 #
 # So a MINOR bump does not require touching this, and drift within a major is
@@ -76,12 +76,13 @@ from rustfava.rustledger.engine import RustledgerError
 # that ``_define_host_interface`` does not define". Inspect it with
 # ``wasm-tools component wit``, not by comparing this constant.
 #
-# 3.11 -> 6.0, as far as these bindings are concerned: the imports are
+# 3.11 -> 5.0, as far as these bindings are concerned: the imports are
 # unchanged (``host.decrypt`` only). 4.0 added ``code`` and ``filename`` to the
-# ``error`` record, 5.0 added the ``use-total-cost-lot-matching`` argument to
-# the ``builder`` functions (see ``_STATED_TOTALS``), and 6.0 changed the
-# fields of the ``interval`` query cell, which is passed through as it is.
-_WIT_VERSION = "6.0.0"
+# ``error`` record, and 5.0 added the ``use-total-cost-lot-matching`` argument
+# to the ``builder`` functions (see ``_STATED_TOTALS``). The next major, 6.0,
+# only changes the fields of the ``interval`` query cell, which is passed
+# through as it is, so moving to it is this constant and the one in ``engine``.
+_WIT_VERSION = "5.0.0"
 _LEDGER = f"rustledger:ledger/ledger@{_WIT_VERSION}"
 _BUILDER = f"rustledger:ledger/builder@{_WIT_VERSION}"
 _UTIL = f"rustledger:ledger/util@{_WIT_VERSION}"

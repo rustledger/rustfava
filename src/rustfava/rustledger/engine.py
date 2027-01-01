@@ -17,12 +17,12 @@ from __future__ import annotations
 # major is a wire-format break and is rejected. Tracks the
 # ``rustledger:ledger`` WIT package major (major-on-break, negotiated from the
 # component's ``version()``).
-SUPPORTED_API_MAJOR = 6
+SUPPORTED_API_MAJOR = 5
 
 # Rustledger release this build is pinned to. The component wasm
 # (``rustledger-ffi-component-<version>.wasm``) is downloaded lazily from this
 # release by ``component_engine``. Bumped by ``update-rustledger.yml``.
-RUSTLEDGER_VERSION = "v0.26.0"
+RUSTLEDGER_VERSION = "v0.25.0"
 
 
 class RustledgerError(Exception):
