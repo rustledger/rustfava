@@ -195,6 +195,9 @@ def options_from_json(data: dict[str, Any]) -> BeancountOptions:
         "tolerance_multiplier": Decimal(
             str(data.get("tolerance_multiplier", "1.0"))
         ),
+        "use_precise_interpolation": bool(
+            data.get("use_precise_interpolation", False)
+        ),
         # Deprecated options (for compatibility)
         "allow_deprecated_none_for_tags_and_links": data.get(
             "allow_deprecated_none_for_tags_and_links", False

@@ -135,7 +135,9 @@ def test_price_pairs_with_equal_counts(
     2024-01-01 price USD 0.8 CHF
     2024-01-02 price CHF 1.2 USD
     """
-    prices = RustfavaPriceMap(e for e in load_doc_entries if isinstance(e, Price))
+    prices = RustfavaPriceMap(
+        e for e in load_doc_entries if isinstance(e, Price)
+    )
     assert prices.commodity_pairs([]) == [("CHF", "USD")]
     assert prices.commodity_pairs(["CHF", "USD"]) == [
         ("CHF", "USD"),

@@ -82,16 +82,18 @@ def to_csv(types: Sequence[Column], rows: Sequence[ResultRow]) -> io.BytesIO:
 def _result_array(
     types: Sequence[Column],
     rows: Sequence[ResultRow],
-) -> list[list[str | float]]:
-    result_array: list[list[str | float]] = [[t.name for t in types]]
+) -> list[list[str | float | Decimal]]:
+    result_array: list[list[str | float | Decimal]] = [
+        [t.name for t in types]
+    ]
     result_array.extend(_row_to_pyexcel(row, types) for row in rows)
     return result_array
 
 
 def _row_to_pyexcel(
     row: ResultRow, header: Sequence[Column]
-) -> list[str | float]:
-    result: list[str | float] = []
+) -> list[str | float | Decimal]:
+    result: list[str | float | Decimal] = []
     for idx, column in enumerate(header):
         value = row[idx]
         type_ = column.datatype

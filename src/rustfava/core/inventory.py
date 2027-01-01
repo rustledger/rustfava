@@ -18,7 +18,6 @@ if TYPE_CHECKING:  # pragma: no cover
     from typing import Concatenate
     from typing import ParamSpec
 
-
     P = ParamSpec("P")
 
 

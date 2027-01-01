@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import datetime as dt
 from decimal import Decimal
-from typing import cast
 from typing import TYPE_CHECKING
 
 import msgspec
@@ -32,7 +31,6 @@ if TYPE_CHECKING:  # pragma: no cover
     from rustfava.beans.abc import Directive
     from rustfava.beans.abc import Meta
 
-    from .conftest import GetRustfavaLedger
     from .conftest import SnapshotFunc
 
 

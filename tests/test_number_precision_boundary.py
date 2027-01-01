@@ -9,9 +9,9 @@ The frontend's ``decimal`` validator parses these strings to JS numbers, which
 narrows to float64 on read; it renders through ``Intl.NumberFormat`` at display
 precision, so typical values are unaffected in the UI.
 
-Until the sync with Fava's msgspec serialisation, rustfava emitted exact number
-*literals* through ``simplejson``. Both carry full precision; the string form is
-the one the shared frontend now expects.
+Until the sync with Fava's msgspec serialisation, rustfava emitted exact
+number *literals* through ``simplejson``. Both carry full precision; the string
+form is the one the shared frontend now expects.
 """
 
 from __future__ import annotations
@@ -26,7 +26,9 @@ from rustfava.core.charts import loads
 
 def _wire_value(value: Decimal) -> Decimal:
     """The exact Decimal a consumer recovers from the wire."""
-    return Decimal(loads(dumps({"n": value}))["n"])
+    wire = loads(dumps({"n": value}))
+    assert isinstance(wire, dict)
+    return Decimal(wire["n"])
 
 
 # A spread of real-ledger and adversarial magnitudes: 2dp fiat, 8dp crypto,

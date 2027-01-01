@@ -125,7 +125,7 @@ def _serialise_custom_value(o: protocols.ValueType) -> CustomValue:
     if isinstance(value, str) and o.dtype == ACCOUNT_TYPE:
         return TaggedAccount(value)
     if value is None or isinstance(value, (str, bool)):
-        return value  # type: ignore[no-any-return]
+        return value
     return _tag_value(value)
 
 

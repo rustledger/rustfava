@@ -31,21 +31,16 @@ classifiers = [
 ]
 dependencies = [
     "Babel>=2.11,<3",
-    "Flask-Babel>=3,<5",
-    "Flask>=2.2,<4",
+    "Flask-Babel>=4,<5",
+    "Flask>=3.1,<4",
     "Jinja2>=3,<4",
-    "Werkzeug>=2.2,<4",
+    "Werkzeug>=3.1,<4",
     "cheroot>=8,<12",
     "click>=7,<9",
     "markdown-it-py>=3,<5",
-    "markdown2>=2.3.0,<3",
+    # JSON (de)serialisation and request validation. Decimals are encoded as
+    # strings, so monetary values cross the wire with their exact digits.
     "msgspec>=0.19,<1",
-    "ply>=3.11",
-    "pydantic>=2.0",
-    # Exact Decimal JSON: emit monetary values as exact number literals rather
-    # than lossy float64 (stdlib json cannot). Keeps the wire, exports, and API
-    # consumers precise; the frontend still JSON.parses them as numbers.
-    "simplejson>=3.19",
     "watchfiles>=0.20.0",
     # Drives the rustledger WASI Preview 2 / Component-Model component
     # (rustledger #1384), the default engine. Core dep, not an extra, since the
@@ -66,9 +61,9 @@ rustfava = "rustfava.cli:main"
 [project.optional-dependencies]
 # Extra dependencies that are needed for the export to excel.
 excel =[
-    "pyexcel>=0.5",
-    "pyexcel-ods3>=0.5",
-    "pyexcel-xlsx>=0.5",
+    "pyexcel>=0.7",
+    "pyexcel-ods3>=0.6",
+    "pyexcel-xlsx>=0.6",
 ]
 # File import / ingest (beangulp importers). Optional because beangulp pulls in
 # beancount transitively (#146) — a plain `rustfava` install no longer drags in
@@ -95,7 +90,6 @@ types = [
     "typeguard>=4",
     "types-requests>=2.32.0.20250515",
     "types-setuptools>=67",
-    "types-simplejson>=3.19",
     # beangulp + beancount are now optional (#146), but the type-checked code
     # imports them — install both so mypy can resolve the stubs (previously
     # beancount came in transitively via the beangulp core dep).
@@ -149,6 +143,22 @@ where = ["src"]
 # metadata (PyInstaller sidecar, .deb) can still report it (issue #191).
 version_file = "src/rustfava/_version.py"
 
+[tool.babel]
+[[tool.babel.mappings]]
+method = "python"
+pattern = "src/rustfava/**.py"
+[[tool.babel.mappings]]
+method = "jinja2"
+pattern = "src/rustfava/**/templates/**.html"
+[[tool.babel.mappings]]
+method = "javascript"
+pattern = "frontend/src/**.ts"
+parse_template_string = true
+[[tool.babel.mappings]]
+method = "rustfava._babel:extract_svelte"
+pattern = "frontend/src/**.svelte"
+parse_template_string = true
+
 [tool.black]
 line-length = 79
 preview = true
@@ -169,7 +179,7 @@ module = ["flask_babel.*"]
 follow_untyped_imports = true
 
 [[tool.mypy.overrides]]
-module = ["markdown2.*"]
+module = ["beangulp.*"]
 follow_untyped_imports = true
 
 # `wasmtime` is an optional dependency (the `component` extra), not installed
@@ -193,6 +203,7 @@ branch = true
 omit = [
     # setuptools_scm-generated at build time (issue #191); not source code
     "src/rustfava/_version.py",
+    "src/rustfava/_babel.py",
     "src/rustfava/beans/types.py",
     "src/rustfava/ext/auto_commit.py",
     "src/rustfava/beans/create.py",
@@ -259,10 +270,8 @@ max-args = 9
 "tests/conftest.py" = ["S101"]
 "tests/test_*.py" = ["D", "PLC2701", "S101", "SLF001"]
 "tests/data/import_config.py" = ["D", "INP", "S101"]
-"tests/data/import_config_with_duplicate_names.py" = ["INP"]
-"src/rustfava/core/filters.py" = ["D"]
 # Lazy imports in CLI and request handlers (for conditionally used deps)
-"src/rustfava/{__init__,application,cli}.py" = ["PLC0415"]
+"src/rustfava/{__init__,application,json_api,cli}.py" = ["PLC0415"]
 
 # pylint is not run as part of linting for Rustfava anymore but we keep these disables
 # around for devs who might have pylint automatically run by their editors to avoid

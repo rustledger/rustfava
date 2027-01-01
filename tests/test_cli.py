@@ -48,7 +48,7 @@ def test__trusted_hosts() -> None:
     assert _trusted_hosts("localhost", ()) == localhost
     assert _trusted_hosts("127.0.0.1", ()) == localhost
     assert _trusted_hosts("0.0.0.0", ()) is None  # noqa: S104
-    assert _trusted_hosts("localhost", ("rustfava.example",)) == ["rustfava.example"]
+    assert _trusted_hosts("localhost", ("fava.example",)) == ["fava.example"]
     assert _trusted_hosts("localhost", ("*",)) is None
 
 

@@ -10,9 +10,6 @@ from msgspec import Struct
 
 from rustfava.core.inventory import _Amount  # noqa: TC001 - needed for msgspec
 from rustfava.core.inventory import _Cost  # noqa: TC001 - needed for msgspec
-from rustfava.rustledger.constants import (
-    Booking,  # noqa: TC001 - needed for msgspec
-)
 
 
 class TaggedDecimal(Struct, frozen=True, tag="Decimal", tag_field="t"):
@@ -99,7 +96,8 @@ class Note(EntryStruct):
 class Open(EntryStruct):
     account: str
     currencies: list[str] | None
-    booking: Booking | None = None
+    # The booking method by name (rustledger reports it as a string).
+    booking: str | None = None
 
 
 class Pad(EntryStruct):

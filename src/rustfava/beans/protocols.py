@@ -76,7 +76,7 @@ class CostSpec(Protocol):
         """Currency of the cost."""
 
     @property
-    def date(self) -> datetime.date | None:
+    def date(self) -> dt.date | None:
         """Date of the cost."""
 
     @property

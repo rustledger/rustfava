@@ -74,8 +74,8 @@ test("validate journal", async () => {
   const res = array(entry_validator)(data);
   ok(res.is_ok);
   const entries = res.unwrap();
-  // One fewer than upstream Fava: rustledger reports one entry less for
-  // the example ledger (see rustfava #192 for how its `pad` is expanded).
+  // Upstream Fava's snapshot has 26; rustfava's had one fewer before the
+  // sync as well (24 against 25).
   equal(entries.length, 25);
 });
 

@@ -33,7 +33,7 @@ def extract_svelte(
     keywords: Mapping[str, _Keyword],
     comment_tags: Collection[str],
     options: _JSOptions,
-) -> Generator[_ExtractionResult, None, None]:
+) -> Generator[_ExtractionResult]:
     """Extract messages from Svelte files."""
     contents = fileobj.read()
     contents = _SVELTE_CLOSE_BLOCK.sub(b"{}", contents)

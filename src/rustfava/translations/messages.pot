@@ -126,6 +126,7 @@ msgstr ""
 #: frontend/src/entry-forms/Balance.svelte:55
 #: frontend/src/reports/holdings/Holdings.svelte:35
 #: frontend/src/reports/holdings/Holdings.svelte:39
+#: frontend/src/reports/returns/Returns.svelte:68
 msgid "Currency"
 msgstr ""
 
@@ -259,8 +260,8 @@ msgid "Location"
 msgstr ""
 
 #: frontend/src/modals/Export.svelte:13
-#: frontend/src/sidebar/AsideContents.svelte:82
 #: frontend/src/sidebar/AsideContents.svelte:83
+#: frontend/src/sidebar/AsideContents.svelte:84
 msgid "Export"
 msgstr ""
 
@@ -284,7 +285,7 @@ msgstr ""
 
 #: frontend/src/reports/accounts/AccountReport.svelte:62
 #: frontend/src/reports/accounts/AccountReport.svelte:65
-#: src/fava/json_api.py:815
+#: src/rustfava/json_api.py:905
 msgid "Changes"
 msgstr ""
 
@@ -326,7 +327,7 @@ msgid "Name"
 msgstr ""
 
 #: frontend/src/reports/documents/index.ts:19
-#: frontend/src/sidebar/AsideContents.svelte:50
+#: frontend/src/sidebar/AsideContents.svelte:51
 msgid "Documents"
 msgstr ""
 
@@ -357,12 +358,12 @@ msgstr ""
 
 #: frontend/src/reports/editor/EditorMenu.svelte:79
 #: frontend/src/reports/options/index.ts:15
-#: frontend/src/sidebar/AsideContents.svelte:88
+#: frontend/src/sidebar/AsideContents.svelte:89
 msgid "Options"
 msgstr ""
 
 #: frontend/src/reports/editor/index.ts:27
-#: frontend/src/sidebar/AsideContents.svelte:60
+#: frontend/src/sidebar/AsideContents.svelte:61
 msgid "Editor"
 msgstr ""
 
@@ -381,7 +382,7 @@ msgid "No errors."
 msgstr ""
 
 #: frontend/src/reports/errors/index.ts:6
-#: frontend/src/sidebar/AsideContents.svelte:74
+#: frontend/src/sidebar/AsideContents.svelte:75
 msgid "Errors"
 msgstr ""
 
@@ -391,7 +392,7 @@ msgstr ""
 
 #: frontend/src/reports/events/Events.svelte:16
 #: frontend/src/reports/events/index.ts:17
-#: frontend/src/sidebar/AsideContents.svelte:53
+#: frontend/src/sidebar/AsideContents.svelte:54
 msgid "Events"
 msgstr ""
 
@@ -409,7 +410,7 @@ msgid "Help pages"
 msgstr ""
 
 #: frontend/src/reports/help/index.ts:35
-#: frontend/src/sidebar/AsideContents.svelte:89
+#: frontend/src/sidebar/AsideContents.svelte:90
 msgid "Help"
 msgstr ""
 
@@ -443,7 +444,7 @@ msgstr ""
 
 #: frontend/src/reports/import/Extract.svelte:80
 #: frontend/src/reports/import/index.ts:70
-#: frontend/src/sidebar/AsideContents.svelte:78
+#: frontend/src/sidebar/AsideContents.svelte:79
 msgid "Import"
 msgstr ""
 
@@ -617,6 +618,75 @@ msgstr ""
 msgid "Download as"
 msgstr ""
 
+#: frontend/src/reports/returns/Returns.svelte:48
+msgid "n/a"
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:54
+msgid "Investment accounts"
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:62
+msgid "Income accounts"
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:72
+msgid "As of"
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:75
+msgid "Calculate"
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:78
+msgid ""
+"Account names are prefixes: everything beneath them is in scope. Leave "
+"the currency empty to use the ledger's first operating currency."
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:86
+msgid "Returns could not be computed"
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:89
+msgid ""
+"The engine reports an error rather than a figure it cannot stand behind —"
+" fix the ledger issue above and try again."
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:98
+msgid "Invested"
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:102
+msgid "Distributions"
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:106
+msgid "Current value"
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:110
+msgid "Cash flows"
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:114
+msgid "Money-weighted return (XIRR)"
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:115
+msgid "Money-weighted return"
+msgstr ""
+
+#: frontend/src/reports/returns/Returns.svelte:120
+msgid "Time-weighted return"
+msgstr ""
+
+#: frontend/src/reports/returns/index.ts:62
+#: frontend/src/sidebar/AsideContents.svelte:50
+msgid "Returns"
+msgstr ""
+
 #: frontend/src/reports/statistics/EntriesByType.svelte:15
 msgid "# Entries"
 msgstr ""
@@ -652,7 +722,7 @@ msgid "Last Entry"
 msgstr ""
 
 #: frontend/src/reports/statistics/index.ts:42
-#: frontend/src/sidebar/AsideContents.svelte:57
+#: frontend/src/sidebar/AsideContents.svelte:58
 msgid "Statistics"
 msgstr ""
 
@@ -675,13 +745,13 @@ msgstr ""
 msgid "Go to account"
 msgstr ""
 
-#: frontend/src/sidebar/AsideContents.svelte:64
 #: frontend/src/sidebar/AsideContents.svelte:65
+#: frontend/src/sidebar/AsideContents.svelte:66
 msgid "Add Journal Entry"
 msgstr ""
 
-#: frontend/src/sidebar/AsideContents.svelte:93
 #: frontend/src/sidebar/AsideContents.svelte:94
+#: frontend/src/sidebar/AsideContents.svelte:95
 msgid "Show keyboard shortcuts"
 msgstr ""
 
@@ -693,8 +763,8 @@ msgstr ""
 msgid "Time"
 msgstr ""
 
-#: frontend/src/stores/accounts.ts:113 src/fava/json_api.py:732
-#: src/fava/json_api.py:753
+#: frontend/src/stores/accounts.ts:113 src/rustfava/json_api.py:822
+#: src/rustfava/json_api.py:843
 msgid "Net Profit"
 msgstr ""
 
@@ -756,19 +826,19 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
-#: src/fava/internal_api.py:176
+#: src/rustfava/internal_api.py:176
 msgid "Account Balance"
 msgstr ""
 
-#: src/fava/internal_api.py:228
+#: src/rustfava/internal_api.py:228
 msgid "Net Worth"
 msgstr ""
 
-#: src/fava/json_api.py:739
+#: src/rustfava/json_api.py:829
 msgid "Income"
 msgstr ""
 
-#: src/fava/json_api.py:746
+#: src/rustfava/json_api.py:836
 msgid "Expenses"
 msgstr ""
 

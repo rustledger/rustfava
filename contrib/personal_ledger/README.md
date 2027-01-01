@@ -1,4 +1,4 @@
-This is an example of how `uv` can be used to set up Fava in a project folder,
+This is an example of how `uv` can be used to set up rustfava in a project folder,
 easily allowing adding more dependencies and writing personal importers and
 plugins.
 
@@ -9,6 +9,6 @@ the plugin in `__init__.py` with `plugin "personal_ledger"`. The CSV importer in
 the `import-config` option, together with an import hook that adds the balancing
 posting for known payees.
 
-To try it out, run `uv run fava ledger.beancount` in this folder, which starts
-Fava on the included example ledger. The import page then offers to import the
+To try it out, run `uv run rustfava ledger.beancount` in this folder, which
+starts rustfava on the included example ledger. The import page then offers to import the
 example CSV file in `downloads`.

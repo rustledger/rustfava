@@ -1,4 +1,4 @@
-"""Import config for Fava, set with the `import-config` option."""
+"""Import config for rustfava, set with the `import-config` option."""
 
 from __future__ import annotations
 

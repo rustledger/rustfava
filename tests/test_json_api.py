@@ -29,7 +29,6 @@ if TYPE_CHECKING:  # pragma: no cover
 
     from rustfava.core import RustfavaLedger
 
-    from .conftest import GetRustfavaLedger
     from .conftest import SnapshotFunc
 
 
@@ -1209,6 +1208,7 @@ def test_api_returns_reports_both_metrics(
         },
     )
     data = assert_api_success(response)
+    assert isinstance(data, dict)
 
     assert data["cash_flows"] > 0
     for key in ("invested", "distributions", "current_value"):

@@ -293,7 +293,7 @@ def test_ingest_examplefile(
     snapshot([serialise(e) for e in entries], json=True)
 
 
-def _raise_value_error(_out: object) -> NoReturn:
+def _raise_value_error(_out: Any) -> NoReturn:
     raise ValueError
 
 

@@ -6,7 +6,6 @@ from abc import ABC
 from abc import abstractmethod
 from typing import TYPE_CHECKING
 
-
 from rustfava.beans.account import get_entry_accounts
 from rustfava.core.filter_parser import Match
 from rustfava.core.filter_parser import parse_filter
