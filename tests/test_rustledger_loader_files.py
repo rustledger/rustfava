@@ -21,6 +21,7 @@ from rustfava.beans.funcs import hash_entry
 from rustfava.core import RustfavaLedger
 from rustfava.plugins.link_documents import link_documents
 from rustfava.rustledger.loader import _attach_missing_balance_diffs
+from rustfava.rustledger.loader import _resolve_document_paths
 from rustfava.rustledger.loader import _without_found_documents
 from rustfava.rustledger.loader import load_uncached
 
@@ -240,6 +241,32 @@ def test_link_documents_behind_a_symlink(linked_documents: Path) -> None:
         "other.pdf": ["dok-2026-11-06"],
         "missing.pdf": [],
     }
+
+
+def test_relative_document_paths_are_made_absolute(tmp_path: Path) -> None:
+    def document(path: str, source: str) -> dict[str, Any]:
+        return {
+            "type": "document",
+            "path": path,
+            "meta": {"filename": source, "lineno": 1},
+        }
+
+    source = str(tmp_path / "2026" / "nov.bean")
+    absolute = str(tmp_path / "docs" / "a.pdf")
+    entries = [
+        document("../docs/a.pdf", source),
+        document(absolute, source),
+        # An entry that is in no file has nothing to be relative to.
+        document("a.pdf", "<string>"),
+        {"type": "note", "meta": {"filename": source, "lineno": 2}},
+    ]
+    _resolve_document_paths(entries)
+    assert [entry.get("path") for entry in entries] == [
+        absolute,
+        absolute,
+        "a.pdf",
+        None,
+    ]
 
 
 def test_document_errors_without_a_document_to_check(tmp_path: Path) -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from decimal import Decimal
+from os.path import normpath
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -208,6 +209,27 @@ def _attach_missing_balance_diffs(
             "number": str(held - Decimal(balance["amount"]["number"])),
             "currency": currency,
         }
+
+
+def _resolve_document_paths(entries_json: list[dict[str, Any]]) -> None:
+    """Make the relative paths of `document` directives absolute.
+
+    Such a path is relative to the file its directive is written in. Newer
+    rustledger hands it over resolved (rustledger#3482); 0.25 hands it over as
+    written, and rustfava would then look for the file relative to the folder
+    it happened to be started in.
+    """
+    for entry in entries_json:
+        if entry.get("type") != "document":
+            continue
+        path = Path(str(entry["path"]))
+        source, _ = _location(entry)
+        if (
+            not path.is_absolute()
+            and isinstance(source, str)
+            and not source.startswith("<")
+        ):
+            entry["path"] = normpath(Path(source).parent / path)
 
 
 def _without_found_documents(
@@ -419,6 +441,7 @@ def load_uncached(
     result = engine.load_full(str(main_path), expand_pads=True)
 
     entries_json = result.get("entries", [])
+    _resolve_document_paths(entries_json)
     errors_json = _without_found_documents(
         result.get("errors", []), entries_json
     )
