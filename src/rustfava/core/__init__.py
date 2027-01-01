@@ -30,6 +30,7 @@ from rustfava.core.budgets import BudgetModule
 from rustfava.core.charts import ChartModule
 from rustfava.core.commodities import CommoditiesModule
 from rustfava.core.conversion import conversion_from_str
+from rustfava.core.documents import resolved_document_path
 from rustfava.core.extensions import ExtensionModule
 from rustfava.core.fava_options import parse_options
 from rustfava.core.file import _incomplete_sortkey
@@ -713,10 +714,14 @@ class RustfavaLedger:
         filename, _ = get_position(entry)
         full_path = (Path(filename).parent / value).resolve()
         for document in self.all_entries_by_type.Document:
-            document_path = Path(document.filename)
-            if document_path == full_path:
+            # Compare like with like: both sides absolute and with symlinks
+            # followed. The document's own path is as its directive gives it.
+            if resolved_document_path(document) == full_path:
                 return document.filename
-            if document.account in accounts and document_path.name == value:
+            if (
+                document.account in accounts
+                and Path(document.filename).name == value
+            ):
                 return document.filename
 
         raise StatementNotFoundError

@@ -16,6 +16,7 @@ from rustfava.beans.abc import Document
 from rustfava.beans.account import get_entry_accounts
 from rustfava.beans.funcs import get_position
 from rustfava.beans.helpers import replace
+from rustfava.core.documents import resolved_document_path
 from rustfava.helpers import BeancountError
 from rustfava.util.sets import add_to_set
 
@@ -46,9 +47,11 @@ def link_documents(
 
     for index, entry in enumerate(entries):
         if isinstance(entry, Document):
-            fullname = Path(entry.filename)
-            by_fullname[fullname] = index
-            by_basename[fullname.name].append((index, entry))
+            # The lookup below is by resolved path, so file this one the same
+            # way: a document named relatively, or through a symlink, would
+            # not be found by the path its directive spells.
+            by_fullname[resolved_document_path(entry)] = index
+            by_basename[Path(entry.filename).name].append((index, entry))
 
     new_entries = list(entries)
     for index, entry in enumerate(entries):

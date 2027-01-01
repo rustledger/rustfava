@@ -9,6 +9,7 @@ import pytest
 from rustfava.beans import create
 from rustfava.core.documents import filepath_in_document_folder
 from rustfava.core.documents import is_document_or_import_file
+from rustfava.core.documents import resolved_document_path
 from rustfava.core.group_entries import group_entries_by_type
 from rustfava.helpers import RustfavaAPIError
 
@@ -79,3 +80,23 @@ def test_filepath_in_documents_folder(
             "filename",
             example_ledger,
         )
+
+
+def test_resolved_document_path(tmp_path: Path) -> None:
+    date = dt.date(2026, 1, 1)
+    source: dict[str, str | int] = {
+        "filename": str(tmp_path / "2026" / "jan.bean"),
+        "lineno": 1,
+    }
+    expected = (tmp_path / "docs" / "a.pdf").resolve()
+
+    # A relative path is relative to the file the directive is written in.
+    relative = create.document(source, date, "Assets:Cash", "../docs/a.pdf")
+    assert resolved_document_path(relative) == expected
+    absolute = create.document(source, date, "Assets:Cash", str(expected))
+    assert resolved_document_path(absolute) == expected
+
+    # An entry that is in no file has only the working directory to go by.
+    nowhere: dict[str, str | int] = {"filename": "<string>", "lineno": 1}
+    loose = create.document(nowhere, date, "Assets:Cash", "a.pdf")
+    assert resolved_document_path(loose) == Path("a.pdf").resolve()

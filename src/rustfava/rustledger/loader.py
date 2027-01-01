@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -28,6 +29,13 @@ if TYPE_CHECKING:
 # How the engine's message for a ``.wasm`` plugin it cannot run begins (after
 # the plugin's name); rustfava runs those plugins itself.
 _NO_WASM_RUNTIME = "requires the wasm-plugins feature"
+
+# The engine's codes for a balance assertion that failed, and for one that
+# exceeded its explicit tolerance.
+_FAILED_BALANCE_CODES = frozenset({"E2001", "E2002"})
+
+# The engine's code for a `document` whose file it could not find.
+_DOCUMENT_NOT_FOUND_CODE = "E8001"
 
 # Same-date ordering used by beancount (``beancount.core.data.sorted``): open
 # before balance before the rest, document/close last. The rustledger engine
@@ -143,6 +151,100 @@ def _errors_from_json(
             )
         )
     return result
+
+
+def _location(entry: dict[str, Any]) -> tuple[object, object]:
+    """Where an exported entry is written: (file, line)."""
+    meta = entry.get("meta") or {}
+    return meta.get("filename"), meta.get("lineno")
+
+
+def _attach_missing_balance_diffs(
+    entries_json: list[dict[str, Any]],
+    errors_json: list[dict[str, Any]],
+) -> None:
+    """Give failed balance assertions the difference the engine left out.
+
+    The journal marks a `balance` as failed by its ``diff`` (computed minus
+    asserted). The engine fills it in when it loads a string, but when it loads
+    a file it only reports the failure as an error (rustledger as of v0.26).
+    For those assertions the difference is worked out here from the entries:
+    what the account and its sub-accounts held in that currency before the day
+    of the assertion, with `pad` directives already expanded.
+    """
+    failed = {
+        (error.get("filename"), error.get("line"))
+        for error in errors_json
+        if error.get("code") in _FAILED_BALANCE_CODES
+    }
+    if not failed:
+        return
+    for balance in entries_json:
+        if (
+            balance.get("type") != "balance"
+            or balance.get("diff") is not None
+            or _location(balance) not in failed
+        ):
+            continue
+        account = balance["account"]
+        currency = balance["amount"]["currency"]
+        held = Decimal()
+        for entry in entries_json:
+            if (
+                entry.get("type") != "transaction"
+                or entry["date"] >= balance["date"]
+            ):
+                continue
+            for posting in entry.get("postings") or ():
+                units = posting.get("units")
+                name = posting["account"]
+                if (
+                    units is not None
+                    and units["currency"] == currency
+                    and (name == account or name.startswith(account + ":"))
+                ):
+                    held += Decimal(units["number"])
+        balance["diff"] = {
+            "number": str(held - Decimal(balance["amount"]["number"])),
+            "currency": currency,
+        }
+
+
+def _without_found_documents(
+    errors_json: list[dict[str, Any]],
+    entries_json: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Drop "Document file not found" for documents that do exist.
+
+    The engine looks from inside a sandbox that holds only the ledger's folder.
+    A document outside it, reached through a symlink or named by an absolute
+    path, cannot be seen from there and is reported as missing. rustfava is not
+    confined like that, so it looks again before passing the error on.
+    """
+    if not any(
+        error.get("code") == _DOCUMENT_NOT_FOUND_CODE for error in errors_json
+    ):
+        return errors_json
+    documents = {
+        _location(entry): entry
+        for entry in entries_json
+        if entry.get("type") == "document"
+    }
+
+    def exists(error: dict[str, Any]) -> bool:
+        document = documents.get((error.get("filename"), error.get("line")))
+        if document is None:
+            return False
+        path = Path(str(document["path"]))
+        if not path.is_absolute():
+            path = Path(str(error["filename"])).parent / path
+        return path.exists()
+
+    return [
+        error
+        for error in errors_json
+        if error.get("code") != _DOCUMENT_NOT_FOUND_CODE or not exists(error)
+    ]
 
 
 def _run_plugins(
@@ -317,6 +419,10 @@ def load_uncached(
     result = engine.load_full(str(main_path), expand_pads=True)
 
     entries_json = result.get("entries", [])
+    errors_json = _without_found_documents(
+        result.get("errors", []), entries_json
+    )
+    _attach_missing_balance_diffs(entries_json, errors_json)
 
     # Compute display_precision if not provided by FFI (workaround)
     options_json = result.get("options", {})
@@ -326,7 +432,7 @@ def load_uncached(
         )
 
     entries = _sort_entries(list(directives_from_json(entries_json)))
-    errors = list(_errors_from_json(result.get("errors", []), str(main_path)))
+    errors = list(_errors_from_json(errors_json, str(main_path)))
     options = options_from_json(options_json)
 
     # The engine is a WebAssembly component and cannot run the ledger's
