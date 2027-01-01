@@ -3,7 +3,6 @@
 Options for rustfava can be specified through Custom entries in the Beancount file.
 This module contains a list of possible options, the defaults and the code for
 parsing the options.
-
 """
 
 from __future__ import annotations
@@ -12,6 +11,7 @@ import re
 from dataclasses import dataclass
 from dataclasses import field
 from dataclasses import fields
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -25,9 +25,8 @@ from rustfava.util.date import END_OF_YEAR
 from rustfava.util.date import parse_fye_string
 
 if TYPE_CHECKING:  # pragma: no cover
-    import datetime
+    import datetime as dt
     from collections.abc import Sequence
-    from re import Pattern
 
     from rustfava.beans.abc import Custom
     from rustfava.util.date import FiscalYearEnd
@@ -37,7 +36,7 @@ class OptionError(BeancountError):
     """An error for one of the rustfava options."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class InsertEntryOption:
     """Insert option.
 
@@ -45,10 +44,14 @@ class InsertEntryOption:
     inserted.
     """
 
-    date: datetime.date
-    re: Pattern[str]
+    date: dt.date
+    re: re.Pattern[str]
     filename: str
     lineno: int
+
+    def set_lineno(self, lineno: int, /) -> InsertEntryOption:
+        """Return an updated copy with a changed line number."""
+        return replace(self, lineno=lineno)
 
 
 class MissingOptionError(ValueError):  # noqa: D101
@@ -92,7 +95,7 @@ class RustfavaOptions:
 
     account_journal_include_children: bool = True
     auto_reload: bool = False
-    collapse_pattern: Sequence[Pattern[str]] = field(default_factory=list)
+    collapse_pattern: Sequence[re.Pattern[str]] = field(default_factory=list)
     conversion_currencies: tuple[str, ...] = ()
     currency_column: int = 61
     default_file: str | None = None
@@ -109,8 +112,8 @@ class RustfavaOptions:
     show_accounts_with_zero_balance: bool = True
     show_accounts_with_zero_transactions: bool = True
     show_closed_accounts: bool = False
+    show_metadata_indicators: bool = True
     sidebar_show_queries: int = 5
-    unrealized: str = "Unrealized"
     upcoming_events: int = 7
     uptodate_indicator_grey_lookback_days: int = 60
     use_external_editor: bool = False
@@ -122,7 +125,7 @@ class RustfavaOptions:
         except re.error as err:
             raise NotARegularExpressionError(value) from err
         # It's typed as Sequence so that it's not externally mutated
-        self.collapse_pattern.append(pattern)  # type: ignore[attr-defined]
+        self.collapse_pattern.append(pattern)  # type: ignore[attr-defined]  # ty:ignore[missing-attribute]
 
     def set_default_file(self, value: str, filename: str) -> None:
         """Set the default_file option."""
@@ -142,10 +145,10 @@ class RustfavaOptions:
     def set_import_dirs(self, value: str) -> None:
         """Add an import directory."""
         # It's typed as Sequence so that it's not externally mutated
-        self.import_dirs.append(value)  # type: ignore[attr-defined]
+        self.import_dirs.append(value)  # type: ignore[attr-defined]  # ty:ignore[missing-attribute]
 
     def set_insert_entry(
-        self, value: str, date: datetime.date, filename: str, lineno: int
+        self, value: str, date: dt.date, filename: str, lineno: int
     ) -> None:
         """Set the insert_entry option."""
         try:
@@ -154,7 +157,7 @@ class RustfavaOptions:
             raise NotARegularExpressionError(value) from err
         opt = InsertEntryOption(date, pattern, filename, lineno)
         # It's typed as Sequence so that it's not externally mutated
-        self.insert_entry.append(opt)  # type: ignore[attr-defined]
+        self.insert_entry.append(opt)  # type: ignore[attr-defined]  # ty:ignore[missing-attribute]
 
     def set_language(self, value: str) -> None:
         """Set the locale option."""
@@ -180,6 +183,7 @@ class RustfavaOptions:
 
 _fields = fields(RustfavaOptions)
 All_OPTS = {f.name for f in _fields}
+DASHED_OPTION_NAMES = {name.replace("_", "-") for name in All_OPTS}
 BOOL_OPTS = {f.name for f in _fields if str(f.type) == "bool"}
 INT_OPTS = {f.name for f in _fields if str(f.type) == "int"}
 TUPLE_OPTS = {f.name for f in _fields if f.type.startswith("tuple[str,")}

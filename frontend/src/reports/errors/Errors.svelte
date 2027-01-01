@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { BeancountError } from "../../api/validators.ts";
-  import { urlForAccount, urlForSource } from "../../helpers.ts";
+  import { url_for_account, url_for_source } from "../../helpers.ts";
   import { _, format } from "../../i18n.ts";
   import { NumberColumn, Sorter, StringColumn } from "../../sort/index.ts";
   import SortHeader from "../../sort/SortHeader.svelte";
@@ -38,17 +38,19 @@
       </tr>
     </thead>
     <tbody>
-      {#each sorted_errors as { message, source } (source ? `${source.filename}-${source.lineno.toString()}-${message}` : message)}
+      <!-- eslint-disable-next-line svelte/require-each-key There could be duplicate errors -->
+      {#each sorted_errors as { message, source }}
         <tr>
           {#if source}
-            {@const url = $urlForSource(
-              source.filename,
-              source.lineno.toString(),
+            {const url = $derived(
+              $url_for_source(source.filename, source.lineno.toString()),
             )}
-            {@const title = format(_("Show source %(file)s:%(lineno)s"), {
-              file: source.filename,
-              lineno: source.lineno.toString(),
-            })}
+            {const title = $derived(
+              format(_("Show source %(file)s:%(lineno)s"), {
+                file: source.filename,
+                lineno: source.lineno.toString(),
+              }),
+            )}
             <td>{source.filename}</td>
             <td class="num">
               <a class="source" href={url} {title}>{source.lineno}</a>
@@ -58,11 +60,12 @@
             <td class="num"></td>
           {/if}
           <td class="pre">
-            {#each extract_accounts(message) as [type, text] (text)}
+            <!-- eslint-disable-next-line svelte/require-each-key The same account might occur multiple times -->
+            {#each extract_accounts(message) as [type, text]}
               {#if type === "text"}
                 {text}
               {:else}
-                <a href={$urlForAccount(text)}>{text}</a>
+                <a href={$url_for_account(text)}>{text}</a>
               {/if}
             {/each}
           </td>

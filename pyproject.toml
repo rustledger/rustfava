@@ -37,7 +37,9 @@ dependencies = [
     "Werkzeug>=2.2,<4",
     "cheroot>=8,<12",
     "click>=7,<9",
+    "markdown-it-py>=3,<5",
     "markdown2>=2.3.0,<3",
+    "msgspec>=0.19,<1",
     "ply>=3.11",
     "pydantic>=2.0",
     # Exact Decimal JSON: emit monetary values as exact number literals rather

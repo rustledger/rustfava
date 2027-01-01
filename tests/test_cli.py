@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from rustfava.cli import _add_env_filenames
+from rustfava.cli import _trusted_hosts
 from rustfava.cli import NonAbsolutePathError
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -40,6 +41,15 @@ def test__add_env_filenames(
 
     monkeypatch.setenv("BEANCOUNT_FILE", os.pathsep.join([absolute, other]))
     assert _add_env_filenames((asdf,)) == (absolute, other, asdf)
+
+
+def test__trusted_hosts() -> None:
+    localhost = ["localhost", "127.0.0.1"]
+    assert _trusted_hosts("localhost", ()) == localhost
+    assert _trusted_hosts("127.0.0.1", ()) == localhost
+    assert _trusted_hosts("0.0.0.0", ()) is None  # noqa: S104
+    assert _trusted_hosts("localhost", ("rustfava.example",)) == ["rustfava.example"]
+    assert _trusted_hosts("localhost", ("*",)) is None
 
 
 @pytest.fixture

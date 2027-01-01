@@ -4,13 +4,14 @@
 -->
 <script lang="ts">
   import Chart from "../../charts/Chart.svelte";
-  import { chartContext } from "../../charts/context.ts";
-  import { getQueryChart } from "../../charts/query-charts.ts";
+  import { chart_context } from "../../charts/context.ts";
+  import { get_query_chart } from "../../charts/query-charts.ts";
   import type { CodemirrorBql } from "../../codemirror/types.ts";
   import type { Result } from "../../lib/result.ts";
-  import type { QueryResult } from "./query_table.ts";
+  import { get_report_url } from "../report-url.ts";
   import QueryLinks from "./QueryLinks.svelte";
   import QueryTable from "./QueryTable.svelte";
+  import type { QueryResult } from "./query_table.ts";
   import ReadonlyQueryEditor from "./ReadonlyQueryEditor.svelte";
 
   interface Props {
@@ -36,18 +37,20 @@
     codemirror_bql,
   }: Props = $props();
 
+  const context = chart_context(get_report_url().conversion);
+
   let inactive = $derived(!result);
 </script>
 
 <details bind:open>
-  <summary class:inactive onclick={inactive ? onselect : null}>
+  <summary class={{ inactive }} onclick={inactive ? onselect : null}>
     <ReadonlyQueryEditor
       value={query}
       error={result?.is_err}
       {codemirror_bql}
     />
     <span class="spacer"></span>
-    {#if result && result.is_ok && result.value.t === "table"}
+    {#if result != null && result.is_ok && result.value.t === "table"}
       <QueryLinks {query} />
     {/if}
     <button
@@ -66,7 +69,7 @@
         {#if result.value.t === "string"}
           <pre><code>{result.value.contents}</code></pre>
         {:else}
-          {@const chart = getQueryChart(result.value, $chartContext)}
+          {const chart = $derived(get_query_chart(result.value, $context))}
           {#if chart}
             <Chart {chart} />
           {/if}

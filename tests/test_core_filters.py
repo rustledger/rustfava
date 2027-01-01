@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import datetime
-from decimal import Decimal
+import datetime as dt
+import re
 from typing import TYPE_CHECKING
 
 import pytest
@@ -11,9 +11,6 @@ from rustfava.beans.account import get_entry_accounts
 from rustfava.core.filters import AccountFilter
 from rustfava.core.filters import AdvancedFilter
 from rustfava.core.filters import FilterError
-from rustfava.core.filters import FilterSyntaxLexer
-from rustfava.core.filters import Match
-from rustfava.core.filters import MatchAmount
 from rustfava.core.filters import TimeFilter
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -25,113 +22,22 @@ def _has_component(account_name: str, component: str) -> bool:
     return component in account_name.split(":")
 
 
-def test_match() -> None:
-    assert Match("asdf")("asdf")
-    assert Match("asdf")("asdfasdf")
-    assert Match("asdf")("aasdfasdf")
-    assert Match("^asdf")("asdfasdf")
-    assert not Match("asdf")("fdsadfs")
-    assert not Match("^asdf")("aasdfasdf")
-    assert Match("(((")("(((")
+def test_emoji_search_in_narration() -> None:
+    txn = create.transaction(
+        {},
+        dt.date(2026, 6, 24),
+        "*",
+        "Cafe ☕",
+        "Coffee",
+        frozenset(),
+        frozenset(),
+        [create.posting("Expenses:Food:Coffee", "5.00 AUD")],
+    )
+    filter_ = AdvancedFilter("☕")
+    assert filter_.apply([txn]) == [txn]
 
-
-def test_match_amount() -> None:
-    one = Decimal(1)
-    two = Decimal(2)
-
-    one_amt = create.amount("1 EUR")
-    two_amt = create.amount("2 EUR")
-    three_amt = create.amount("3 EUR")
-
-    assert MatchAmount("=", one)(one_amt)
-    assert MatchAmount("=", one)(one_amt)
-
-    assert MatchAmount(">", two)(three_amt)
-    assert not MatchAmount(">", two)(two_amt)
-    assert not MatchAmount(">", two)(one_amt)
-
-    assert MatchAmount(">=", two)(three_amt)
-    assert MatchAmount(">=", two)(two_amt)
-    assert not MatchAmount(">=", two)(one_amt)
-
-    assert not MatchAmount("<", two)(three_amt)
-    assert not MatchAmount("<", two)(two_amt)
-    assert MatchAmount("<", two)(one_amt)
-
-    assert not MatchAmount("<=", two)(three_amt)
-    assert MatchAmount("<=", two)(two_amt)
-    assert MatchAmount("<=", two)(one_amt)
-
-
-def test_lexer_basic() -> None:
-    lex = FilterSyntaxLexer().lex
-    data = "#some_tag ^some_link -^some_link"
-    assert [(tok.type, tok.value) for tok in lex(data)] == [
-        ("TAG", "some_tag"),
-        ("LINK", "some_link"),
-        ("-", "-"),
-        ("LINK", "some_link"),
-    ]
-    data = "'string' string \"string\""
-    assert [(tok.type, tok.value) for tok in lex(data)] == [
-        ("STRING", "string"),
-        ("STRING", "string"),
-        ("STRING", "string"),
-    ]
-    with pytest.raises(FilterError):
-        list(lex("|"))
-
-
-def test_lexer_literals_in_string() -> None:
-    lex = FilterSyntaxLexer().lex
-    data = "string-2-2 string"
-    assert [(tok.type, tok.value) for tok in lex(data)] == [
-        ("STRING", "string-2-2"),
-        ("STRING", "string"),
-    ]
-
-
-def test_lexer_key() -> None:
-    lex = FilterSyntaxLexer().lex
-    data = 'payee:asdfasdf ^some_link somekey:"testtest" units>80.2 '
-    assert [(tok.type, tok.value) for tok in lex(data)] == [
-        ("KEY", "payee"),
-        ("EQ_OP", ":"),
-        ("STRING", "asdfasdf"),
-        ("LINK", "some_link"),
-        ("KEY", "somekey"),
-        ("EQ_OP", ":"),
-        ("STRING", "testtest"),
-        ("KEY", "units"),
-        ("CMP_OP", ">"),
-        ("NUMBER", Decimal("80.2")),
-    ]
-
-
-def test_lexer_parentheses() -> None:
-    lex = FilterSyntaxLexer().lex
-    data = "(payee:asdfasdf ^some_link) (somekey:'testtest')"
-    assert [(tok.type, tok.value) for tok in lex(data)] == [
-        ("(", "("),
-        ("KEY", "payee"),
-        ("EQ_OP", ":"),
-        ("STRING", "asdfasdf"),
-        ("LINK", "some_link"),
-        (")", ")"),
-        ("(", "("),
-        ("KEY", "somekey"),
-        ("EQ_OP", ":"),
-        ("STRING", "testtest"),
-        (")", ")"),
-    ]
-
-
-def test_filterexception() -> None:
-    with pytest.raises(FilterError, match='Illegal character """ in filter'):
-        AdvancedFilter('who:"fff')
-
-    with pytest.raises(FilterError, match="Failed to parse filter"):
-        AdvancedFilter('any(who:"Martin"')
+    filter_no_match = AdvancedFilter("⛽")
+    assert filter_no_match.apply([txn]) == []
 
 
 @pytest.mark.parametrize(
@@ -164,6 +70,7 @@ def test_filterexception() -> None:
         (">=17500", 3),
         (">=17500 <18000", 1),
         ("any(units >= 17500)", 3),
+        ("any(>=17500)", 3),
     ],
 )
 def test_advanced_filter(
@@ -181,7 +88,7 @@ def test_null_meta_posting() -> None:
 
     txn = create.transaction(
         {},
-        datetime.date(2017, 12, 12),
+        dt.date(2017, 12, 12),
         "*",
         "",
         "",
@@ -220,8 +127,8 @@ def test_time_filter(example_ledger: RustfavaLedger) -> None:
 
     date_range = time_filter.date_range
     assert date_range
-    assert date_range.begin == datetime.date(2017, 1, 1)
-    assert date_range.end == datetime.date(2018, 1, 1)
+    assert date_range.begin == dt.date(2017, 1, 1)
+    assert date_range.end == dt.date(2018, 1, 1)
     filtered_entries = time_filter.apply(example_ledger.all_entries)
     # Matches beancount: 61 Opens + 7 Prices + 15 summarization transactions
     assert len(filtered_entries) == 83
@@ -240,3 +147,11 @@ def test_time_filter(example_ledger: RustfavaLedger) -> None:
             example_ledger.fava_options,
             "no_date",
         )
+
+
+def test_filter_error_contains_the_filter() -> None:
+    with pytest.raises(
+        FilterError,
+        match=re.escape("who:\"fff': Unexpected '\"' in parsed expression."),
+    ):
+        AdvancedFilter('who:"fff')

@@ -1,10 +1,11 @@
 import { derived } from "svelte/store";
 
-import { derived_array } from "../lib/store.ts";
-import { ledgerData } from "./index.ts";
+import { FiscalYearEnd } from "../lib/interval.ts";
+import { derived_array, derived_with_equality } from "../lib/store.ts";
+import { ledger_data } from "./index.ts";
 
 /** Fava's options */
-const fava_options = derived(ledgerData, (v) => v.fava_options);
+const fava_options = derived(ledger_data, (v) => v.fava_options);
 
 /** The customized currency conversion select list */
 export const conversion_currencies = derived_array(
@@ -14,6 +15,12 @@ export const conversion_currencies = derived_array(
 export const locale = derived(
   fava_options,
   ($fava_options) => $fava_options.locale,
+);
+export const fiscal_year_end = derived_with_equality(
+  fava_options,
+  ($fava_options) => $fava_options.fiscal_year_end,
+  FiscalYearEnd.default,
+  (a, b) => a.equals(b),
 );
 export const collapse_pattern = derived_array(
   fava_options,
@@ -38,6 +45,10 @@ export const show_accounts_with_zero_transactions = derived(
 export const show_closed_accounts = derived(
   fava_options,
   ($fava_options) => $fava_options.show_closed_accounts,
+);
+export const show_metadata_indicators = derived(
+  fava_options,
+  ($fava_options) => $fava_options.show_metadata_indicators,
 );
 export const uptodate_indicator_grey_lookback_days = derived(
   fava_options,

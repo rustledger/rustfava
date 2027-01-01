@@ -1,16 +1,19 @@
 import { account_hierarchy_validator } from "../charts/hierarchy.ts";
-import { chart_validator } from "../charts/index.ts";
-import { entryBaseValidator } from "../entries/index.ts";
+import { charts_validator } from "../charts/index.ts";
+import { entry_validator } from "../entries/index.ts";
+import { FiscalYearEnd } from "../lib/interval.ts";
 import type { ValidationT } from "../lib/validation.ts";
 import {
   array,
   boolean,
   constants,
   date,
+  decimal,
   number,
   object,
   optional,
   record,
+  result_validator,
   string,
   tuple,
 } from "../lib/validation.ts";
@@ -57,6 +60,7 @@ export const error_validator = object<BeancountError>({
 const account_detail = object({
   balance_string: optional(string),
   close_date: optional(date),
+  currencies: optional(array(string)),
   last_entry: optional(object({ date, entry_hash: string })),
   uptodate_status: optional(constants("green", "yellow", "red")),
 });
@@ -70,6 +74,7 @@ const fava_options = object({
   currency_column: number,
   conversion_currencies: array(string),
   collapse_pattern: array(string),
+  fiscal_year_end: FiscalYearEnd.validator,
   import_config: optional(string),
   indent: number,
   invert_gains_losses_colors: boolean,
@@ -77,6 +82,7 @@ const fava_options = object({
   show_closed_accounts: boolean,
   show_accounts_with_zero_balance: boolean,
   show_accounts_with_zero_transactions: boolean,
+  show_metadata_indicators: boolean,
   locale: optional(string),
   uptodate_indicator_grey_lookback_days: number,
   insert_entry: array(
@@ -150,20 +156,20 @@ export const importable_files_validator = array(
 const date_range = object({ begin: date, end: date });
 
 export const commodities_validator = array(
-  object({ base: string, quote: string, prices: array(tuple(date, number)) }),
+  object({ base: string, quote: string, prices: array(tuple(date, decimal)) }),
 );
 
 export type Commodities = ValidationT<typeof commodities_validator>;
 
 export const context_validator = object({
-  entry: entryBaseValidator,
+  entry: entry_validator,
   balances_before: optional(record(array(string))),
   balances_after: optional(record(array(string))),
 });
 
 const account_budget = object({
-  budget: record(number),
-  budget_children: record(number),
+  budget: record(decimal),
+  budget_children: record(decimal),
 });
 export type AccountBudget = ValidationT<typeof account_budget>;
 
@@ -180,18 +186,31 @@ export const source_validator = object<SourceFile>({
 });
 
 export const tree_report_validator = object({
-  charts: chart_validator,
+  charts: charts_validator,
   trees: array(account_hierarchy_validator),
   date_range: optional(date_range),
 });
 
-export const account_report_validator = object({
-  charts: chart_validator,
-  journal: optional(string),
-  dates: optional(array(date_range)),
-  interval_balances: optional(array(account_hierarchy_validator)),
-  budgets: optional(record(array(account_budget))),
+/** An entry in the account journal, with the change and balance of the account. */
+const account_journal_row = object({
+  entry: entry_validator,
+  change: record(decimal),
+  balance: record(decimal),
 });
+
+export const account_journal_page_validator = object({
+  journal: array(account_journal_row),
+  total_pages: number,
+});
+
+export const account_report_validator = object({
+  interval_balances: array(account_hierarchy_validator),
+  budgets: record(array(account_budget)),
+  dates: array(date_range),
+});
+
+/** Data for the interval balances or changes account report. */
+export type AccountReportData = ValidationT<typeof account_report_validator>;
 
 export const statistics_validator = object({
   all_balance_directives: string,
@@ -203,3 +222,11 @@ export const options_validator = object({
   fava_options: record(string),
   beancount_options: record(string),
 });
+
+/** Validator for the adjacent periods or the error of a time filter. */
+export const time_filter_validator = result_validator(
+  object({ previous: optional(string), next: optional(string) }),
+  string,
+);
+
+export type TimeFilterCheckResult = ValidationT<typeof time_filter_validator>;

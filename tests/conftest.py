@@ -35,9 +35,12 @@ from rustfava.core.budgets import parse_budgets
 from rustfava.core.charts import dumps
 from rustfava.core.charts import loads
 from rustfava.core.conversion import Conversion
+from rustfava.core.ingest import HookOutput
 from rustfava.core.query import QueryResult
 from rustfava.rustledger import types as rl_types
 from rustfava.rustledger.options import RLDisplayContext
+from rustfava.util.date import END_OF_YEAR
+from rustfava.util.date import FiscalYearEnd
 from rustfava.util.date import Interval
 from rustfava.util.date import local_today
 
@@ -50,7 +53,7 @@ class SnapshotFunc(Protocol):
 
     def __call__(
         self,
-        data: Any,
+        data: object,
         /,
         *,
         name: str = ...,
@@ -168,7 +171,7 @@ def snapshot(
     snap_count = SnapCount()
 
     def snapshot_data(
-        data: Any,
+        data: object,
         *,
         name: str | None = None,
         json: bool = False,
@@ -188,8 +191,7 @@ def snapshot(
         # print strings directly, otherwise try pretty-printing
         out = data if isinstance(data, str) else pformat(data)
         # replace today
-        today = local_today()
-        out = out.replace(str(today), "TODAY")
+        out = out.replace(str(local_today()), "TODAY")
         # replace entry hashes (hex strings from beancount or integers
         # from rustledger)
         out = re.sub(r'_hash": ?"[0-9a-f]+', '_hash":"ENTRY_HASH', out)
@@ -208,13 +210,8 @@ def snapshot(
         # digest so user metadata that happens to be called `hash` is not
         # silently swallowed.
         out = re.sub(r'"hash": ?"[0-9a-f]{64}"', '"hash":"META_HASH"', out)
-        out = re.sub(r"context-[0-9a-f]+", "context-ENTRY_HASH", out)
-        out = re.sub(r"context--?[0-9]+", "context-ENTRY_HASH", out)
-        out = re.sub(r"data-entry='[0-9a-f]+", "data-entry='ENTRY_HASH", out)
-        out = re.sub(r"data-entry='-?[0-9]+", "data-entry='ENTRY_HASH", out)
-        # replace mtimes
-        out = re.sub(r"mtime=\d+", "mtime=MTIME", out)
-        out = re.sub(r'id="ledger-mtime">\d+', 'id="ledger-mtime">MTIME', out)
+        out = re.sub(r"#context-[0-9a-f]+", "#context-ENTRY_HASH", out)
+        out = re.sub(r"#context--?[0-9]+", "#context-ENTRY_HASH", out)
         # replace env-dependant info
         out = re.sub(r'have_excel":\s*(false|False)', 'have_excel": true', out)
         # replace object addresses (hex is uppercase on Windows, lowercase on
@@ -235,15 +232,12 @@ def snapshot(
         for dir_path, replacement in [
             (f"{test_data_dir}{os.sep}", "TEST_DATA_DIR/"),
         ]:
+            json_escaped = dumps(dir_path)[1:-1]
+            out = out.replace(json_escaped, replacement)
             if sys.platform == "win32":
-                out = out.replace(
-                    dir_path.replace(os.sep, os.sep * 2), replacement
-                )
                 out = out.replace(
                     dir_path.replace(os.sep, os.sep * 4), replacement
                 )
-            else:
-                out = out.replace(dir_path, replacement)
 
         compare_snapshot(filename, out, json=json)
 
@@ -317,13 +311,13 @@ def load_doc_custom_entries(
 ) -> Sequence[Custom]:
     """Load the docstring as Beancount custom entries."""
     assert _is_custom_entries_list(load_doc_entries)
-    return load_doc_entries  # ty:ignore[invalid-return-type]
+    return load_doc_entries
 
 
 @pytest.fixture
 def budgets_doc(load_doc_custom_entries: Sequence[Custom]) -> BudgetDict:
     """Load the budgets from the custom entries in the docstring."""
-    budgets, _ = parse_budgets(load_doc_custom_entries)
+    budgets, _ = parse_budgets(load_doc_custom_entries, END_OF_YEAR)
     return budgets
 
 
@@ -333,6 +327,8 @@ type LedgerSlug = Literal[
     "query-example",
     "long-example",
     "extension-report",
+    "edit-example",
+    "errors",
     "import",
     "off-by-one",
     "invalid-unicode",
@@ -385,9 +381,11 @@ def pytest_runtest_makereport(item: pytest.Function) -> None:
         "Directive": Directive,
         "DisplayContext": RLDisplayContext,
         "RustfavaLedger": RustfavaLedger,
+        "FiscalYearEnd": FiscalYearEnd,
         "Flask": Flask,
         "FlaskClient": FlaskClient,
         "GetRustfavaLedger": GetRustfavaLedger,
+        "HookOutput": HookOutput,
         "Interval": Interval,
         "LoaderResult": LoaderResult,
         "Meta": Mapping[str, Any],

@@ -1,22 +1,25 @@
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 from decimal import Decimal
 from difflib import Differ
 from http import HTTPStatus
+from importlib.metadata import version
 from io import BytesIO
 from pathlib import Path
-from typing import Any
 from typing import TYPE_CHECKING
 
 import pytest
+from msgspec.json import Decoder
 
 from rustfava.beans.funcs import hash_entry
 from rustfava.context import g
 from rustfava.core.file import _sha256_str
 from rustfava.core.file import get_entry_slice
-from rustfava.core.misc import align
-from rustfava.json_api import validate_func_arguments
+from rustfava.json_api import build_json_body_decoder
+from rustfava.json_api import build_query_string_decoder
+from rustfava.json_api import ProblemDetails
+from rustfava.json_api import SuccessResponse
 from rustfava.json_api import ValidationError
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -26,6 +29,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
     from rustfava.core import RustfavaLedger
 
+    from .conftest import GetRustfavaLedger
     from .conftest import SnapshotFunc
 
 
@@ -39,45 +43,89 @@ def diff_strings(a: str, b: str) -> list[str]:
     ]
 
 
-def test_validate_get_args() -> None:
+def test_query_string_decoder_no_params() -> None:
     def noparams() -> None:
         pass
 
-    assert validate_func_arguments(noparams) is None
+    assert build_query_string_decoder(noparams) is None
 
-    def func(test: str) -> None:
-        assert test
-        assert isinstance(test, str)
 
-    validator = validate_func_arguments(func)
-    assert validator
-    with pytest.raises(ValidationError):
-        validator({"notest": "value"})
-    assert validator({"test": "value"}) == ["value"]
+def test_query_string_decoder_str_and_int_params() -> None:
+    def func(
+        test: str, number: int, with_default: str = "asdf"
+    ) -> tuple[str, int, str]:
+        return test, number, with_default
+
+    decoder = build_query_string_decoder(func)
+    assert decoder
+    with pytest.raises(ValidationError, match="missing required field `test`"):
+        decoder({"notest": "value"})
+    args = decoder({"test": "value", "number": "10"})
+    assert isinstance(args, tuple)
+    assert len(args) == 3
+    assert isinstance(args[0], str)
+    assert isinstance(args[1], int)
+    assert isinstance(args[2], str)
+    assert func(args[0], args[1], args[2]) == (
+        "value",
+        10,
+        "asdf",
+    )
+
+
+def test_json_body_decoder() -> None:
+    def func(test: str, items: list[int]) -> tuple[str, list[int]]:
+        return test, items
+
+    decoder = build_json_body_decoder(func)
+    assert decoder
+    with pytest.raises(ValidationError, match="Invalid JSON"):
+        decoder(b"{{")
+    with pytest.raises(ValidationError, match="missing required field `test`"):
+        decoder(b"{}")
+    args = decoder(b'{"test":"value","items":[1,2,3]}')
+    assert isinstance(args, tuple)
+    assert isinstance(args[0], str)
+    assert isinstance(args[1], list)
+    assert func(args[0], args[1]) == (
+        "value",
+        [1, 2, 3],
+    )
+
+
+_error_decoder = Decoder(ProblemDetails)
+_success_decoder = Decoder(SuccessResponse)
 
 
 def assert_api_error(
     response: TestResponse,
     msg: str | None = None,
+    *,
     status: HTTPStatus = HTTPStatus.INTERNAL_SERVER_ERROR,
+    title: str | None = None,
 ) -> str:
     """Asserts that the response errored and contains the message."""
     assert response.status_code == status.value
-    assert response.json
-    err_msg = response.json["error"]
-    assert isinstance(err_msg, str)
+    assert response.content_type == "application/problem+json"
+    json = _error_decoder.decode(response.data)
+    assert json.status == status.value
+    if title:
+        assert title == json.title
     if msg:
-        assert msg == err_msg
-    return err_msg
+        assert msg == json.detail
+    return json.detail
 
 
-def assert_api_success(response: TestResponse, data: Any | None = None) -> Any:
+def assert_api_success(
+    response: TestResponse, data: object | None = None
+) -> object:
     """Asserts that the request was successful and contains the data."""
     assert response.status_code == HTTPStatus.OK.value
-    assert response.json
+    json = _success_decoder.decode(response.data)
+    assert json
     if data is not None:
-        assert data == response.json["data"]
-    return response.json["data"]
+        assert data == json.data
+    return json.data
 
 
 def test_api_changed(test_client: FlaskClient) -> None:
@@ -117,7 +165,8 @@ def test_api_add_document_and_move_and_delete(
         assert_api_error(
             response,
             "You need to set a documents folder.",
-            HTTPStatus.UNPROCESSABLE_ENTITY,
+            status=HTTPStatus.UNPROCESSABLE_ENTITY,
+            title="DocumentDirectoryMissingError",
         )
 
         # upload to temporary directory
@@ -127,14 +176,27 @@ def test_api_add_document_and_move_and_delete(
         )
 
         response = test_client.put(add_url)
-        assert_api_error(response, "No file uploaded.", HTTPStatus.BAD_REQUEST)
+        assert_api_error(
+            response, "No file uploaded.", status=HTTPStatus.BAD_REQUEST
+        )
 
         response = test_client.put(add_url, data=_data(""))
         assert_api_error(
             response,
             "Uploaded file is missing filename.",
-            HTTPStatus.BAD_REQUEST,
+            status=HTTPStatus.BAD_REQUEST,
         )
+
+        for missing in ("folder", "account"):
+            data = _data("2015-12-12 test")
+            del data[missing]
+            response = test_client.put(add_url, data=data)
+            assert_api_error(
+                response,
+                f"Invalid API request: Object missing"
+                f" required field `{missing}`",
+                status=HTTPStatus.BAD_REQUEST,
+            )
 
         filename = account_dir / "2015-12-12 test"
         assert not filename.exists()
@@ -151,7 +213,7 @@ def test_api_add_document_and_move_and_delete(
 
         response = test_client.put(add_url, data=_data("2015-12-12 test"))
         assert_api_error(
-            response, f"{filename} already exists.", HTTPStatus.CONFLICT
+            response, f"{filename} already exists.", status=HTTPStatus.CONFLICT
         )
 
         # move to same path should fail
@@ -164,7 +226,7 @@ def test_api_add_document_and_move_and_delete(
             },
         )
         assert_api_error(
-            response, f"{filename} already exists.", HTTPStatus.CONFLICT
+            response, f"{filename} already exists.", status=HTTPStatus.CONFLICT
         )
 
         response = test_client.put(
@@ -189,14 +251,18 @@ def test_api_add_document_and_move_and_delete(
         assert_api_error(
             response,
             f"Not valid document or import file: '{invalid_filename}'.",
-            HTTPStatus.BAD_REQUEST,
+            status=HTTPStatus.BAD_REQUEST,
         )
 
         response = test_client.delete(
             delete_url,
             query_string={"filename": str(filename)},
         )
-        assert_api_error(response, f"{filename} does not exist.")
+        assert_api_error(
+            response,
+            f"{filename} does not exist.",
+            status=HTTPStatus.NOT_FOUND,
+        )
 
         response = test_client.delete(
             delete_url,
@@ -221,7 +287,9 @@ def test_api_upload_import_file(
         )
 
         response = test_client.put(url)
-        assert_api_error(response, "No file uploaded.", HTTPStatus.BAD_REQUEST)
+        assert_api_error(
+            response, "No file uploaded.", status=HTTPStatus.BAD_REQUEST
+        )
 
         response = test_client.put(
             url, data={"file": (BytesIO(b"asdfasdf"), "")}
@@ -229,7 +297,7 @@ def test_api_upload_import_file(
         assert_api_error(
             response,
             "Uploaded file is missing filename.",
-            HTTPStatus.BAD_REQUEST,
+            status=HTTPStatus.BAD_REQUEST,
         )
 
         filename = tmp_path / "receipt.pdf"
@@ -245,7 +313,7 @@ def test_api_upload_import_file(
             url, data={"file": (BytesIO(b"asdfasdf"), "receipt.pdf")}
         )
         assert_api_error(
-            response, f"{filename} already exists.", HTTPStatus.CONFLICT
+            response, f"{filename} already exists.", status=HTTPStatus.CONFLICT
         )
 
 
@@ -255,10 +323,11 @@ def test_api_errors(test_client: FlaskClient, snapshot: SnapshotFunc) -> None:
     response = test_client.get("/errors/api/errors")
     data = assert_api_success(response)
 
-    def get_message(err: Any) -> str:
+    def get_message(err: dict[str, str]) -> str:
         return str(err["message"])
 
-    snapshot(sorted(data, key=get_message))
+    assert isinstance(data, list)
+    snapshot(sorted(data, key=get_message), json=True)
 
 
 def test_api_context(
@@ -269,8 +338,8 @@ def test_api_context(
     response = test_client.get("/long-example/api/context")
     assert_api_error(
         response,
-        "Invalid API request: Parameter `entry_hash` is missing.",
-        HTTPStatus.BAD_REQUEST,
+        "Invalid API request: Object missing required field `entry_hash`",
+        status=HTTPStatus.BAD_REQUEST,
     )
 
     response = test_client.get(
@@ -280,7 +349,8 @@ def test_api_context(
     assert_api_error(
         response,
         'No entry found for hash "not_found"',
-        HTTPStatus.NOT_FOUND,
+        status=HTTPStatus.NOT_FOUND,
+        title="EntryNotFoundForHashError",
     )
 
     balance_entry_hash = hash_entry(
@@ -291,6 +361,7 @@ def test_api_context(
         query_string={"entry_hash": balance_entry_hash},
     )
     data = assert_api_success(response)
+    assert isinstance(data, dict)
     assert data["balances_before"]
     assert not data["balances_after"]
 
@@ -299,7 +370,7 @@ def test_api_context(
             entry
             for entry in example_ledger.all_entries_by_type.Transaction
             if entry.narration == r"Investing 40% of cash in VBMPX"
-            and entry.date == datetime.date(2016, 5, 9)
+            and entry.date == dt.date(2016, 5, 9)
         ),
     )
 
@@ -323,6 +394,7 @@ def test_api_context(
     )
     data = assert_api_success(response)
     snapshot(data, json=True)
+    assert isinstance(data, dict)
     assert not data.get("balances_before")
     response = test_client.get(
         "/long-example/api/source_slice",
@@ -344,6 +416,7 @@ def test_api_payee_accounts(
         query_string={"payee": "EDISON POWER"},
     )
     data = assert_api_success(response)
+    assert isinstance(data, list)
     assert data[0] == "Assets:US:BofA:Checking"
     assert data[1] == "Expenses:Home:Electricity"
     snapshot(data, json=True)
@@ -369,6 +442,7 @@ def test_api_narration_transaction(
         query_string={"narration": "Buying groceries"},
     )
     data = assert_api_success(response)
+    assert isinstance(data, dict)
     assert data["date"] == "2016-04-21"
     assert data["narration"] == "Buying groceries"
     assert data["payee"] == "Farmer Fresh"
@@ -385,6 +459,7 @@ def test_api_imports(
     assert data
     snapshot(data, json=True)
 
+    assert isinstance(data, list)
     importable = next(f for f in data if f["importers"])
     assert importable
 
@@ -399,12 +474,82 @@ def test_api_imports(
     snapshot(data, json=True)
 
 
+def test_api_move_not_a_document(
+    test_client: FlaskClient,
+    tmp_path: Path,
+) -> None:
+    """Only documents and files in an import dir may be moved."""
+    other_file = tmp_path / "some-other-file"
+    other_file.write_text("not a document")
+
+    response = test_client.put(
+        "/import/api/move",
+        json={
+            "account": "Assets:Checking",
+            "new_name": "new",
+            "filename": str(other_file),
+        },
+    )
+    assert_api_error(
+        response,
+        f"Not valid document or import file: '{other_file}'.",
+        status=HTTPStatus.BAD_REQUEST,
+    )
+    assert other_file.is_file()
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (["account"], "Expected `object`, got `array`"),
+        ("account", "Expected `object`, got `str`"),
+        (1, "Expected `object`, got `int`"),
+        (None, "Invalid JSON body."),
+    ],
+)
+def test_api_put_invalid_json_body(
+    test_client: FlaskClient,
+    body: object,
+    expected: str,
+) -> None:
+    """The body of a PUT request needs to be a JSON object."""
+    response = test_client.put("/long-example/api/move", json=body)
+    assert_api_error(
+        response,
+        f"Invalid API request: {expected}",
+        status=HTTPStatus.BAD_REQUEST,
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "json_type"),
+    [(["new"], "array"), ({"a": "new"}, "object"), (1, "int"), (True, "bool")],
+)
+def test_api_put_incorrect_parameter_type(
+    test_client: FlaskClient,
+    value: object,
+    json_type: str,
+) -> None:
+    """A parameter that is declared as a string needs to be one."""
+    response = test_client.put(
+        "/long-example/api/move",
+        json={"account": "Assets", "new_name": value, "filename": "old"},
+    )
+    assert_api_error(
+        response,
+        "Invalid API request: Expected `str`, got "
+        f"`{json_type}` - at `$.new_name`",
+        status=HTTPStatus.BAD_REQUEST,
+    )
+
+
 def test_api_move(test_client: FlaskClient) -> None:
     response = test_client.put("/long-example/api/move")
     assert_api_error(
         response,
         "Invalid API request: Invalid JSON body.",
-        HTTPStatus.BAD_REQUEST,
+        status=HTTPStatus.BAD_REQUEST,
+        title="InvalidJsonRequestError",
     )
 
     invalid = {"account": "Assets", "new_name": "new", "filename": "old"}
@@ -412,7 +557,7 @@ def test_api_move(test_client: FlaskClient) -> None:
     assert_api_error(
         response,
         "You need to set a documents folder.",
-        HTTPStatus.UNPROCESSABLE_ENTITY,
+        status=HTTPStatus.UNPROCESSABLE_ENTITY,
     )
 
     response = test_client.put("/import/api/move", json=invalid)
@@ -426,7 +571,7 @@ def test_api_move(test_client: FlaskClient) -> None:
         },
     )
     assert_api_error(
-        response, "Not a file: 'old'", HTTPStatus.UNPROCESSABLE_ENTITY
+        response, "Not a file: 'old'", status=HTTPStatus.UNPROCESSABLE_ENTITY
     )
 
 
@@ -473,7 +618,8 @@ def test_api_get_source_slice_unprocessable(
     entry_hash = hash_entry(generated_entry)
 
     response = test_client.get(
-        f"/edit-example/api/source_slice?entry_hash={entry_hash}"
+        "/edit-example/api/source_slice",
+        query_string={"entry_hash": entry_hash},
     )
     assert_api_error(
         response,
@@ -486,7 +632,7 @@ def test_api_put_source_bad_request(test_client: FlaskClient) -> None:
     assert_api_error(
         response,
         "Invalid API request: Invalid JSON body.",
-        HTTPStatus.BAD_REQUEST,
+        status=HTTPStatus.BAD_REQUEST,
     )
 
 
@@ -503,6 +649,7 @@ def test_api_source(app_in_tmp_dir: Flask) -> None:
     # read
     response = test_client.get(url)
     data = assert_api_success(response)
+    assert isinstance(data, dict)
     assert data["source"] == source
 
     # change source
@@ -549,6 +696,7 @@ def test_api_source_slice_and_insert_metadata(app_in_tmp_dir: Flask) -> None:
         query_string={"entry_hash": entry_hash},
     )
     data = assert_api_success(response)
+    assert isinstance(data, dict)
     assert "Kin Soy" in data["slice"]
 
     response = test_client.put(
@@ -615,38 +763,6 @@ def test_api_source_slice_and_insert_metadata(app_in_tmp_dir: Flask) -> None:
     ]
 
 
-def test_api_format_source(
-    test_client: FlaskClient,
-    example_ledger: RustfavaLedger,
-) -> None:
-    path = Path(example_ledger.beancount_file_path)
-    url = "/long-example/api/format_source"
-
-    payload = path.read_text("utf-8")
-
-    response = test_client.put(url, json={"source": payload})
-    assert_api_success(response, align(payload, 61))
-
-
-def test_api_format_source_options(
-    app: Flask,
-    test_client: FlaskClient,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    with app.test_request_context("/long-example/"):
-        app.preprocess_request()
-        path = Path(g.ledger.beancount_file_path)
-        payload = path.read_text("utf-8")
-
-        monkeypatch.setattr(g.ledger.fava_options, "currency_column", 90)
-
-        response = test_client.put(
-            "/long-example/api/format_source",
-            json={"source": payload},
-        )
-        assert_api_success(response, align(payload, 90))
-
-
 def test_api_source_slice_delete(app_in_tmp_dir: Flask) -> None:
     test_client = app_in_tmp_dir.test_client()
     ledger = app_in_tmp_dir.config["LEDGERS"]["edit-example"]
@@ -660,13 +776,13 @@ def test_api_source_slice_delete(app_in_tmp_dir: Flask) -> None:
     response = test_client.delete(url)
     assert_api_error(
         response,
-        "Invalid API request: Parameter `entry_hash` is missing.",
-        HTTPStatus.BAD_REQUEST,
+        "Invalid API request: Object missing required field `entry_hash`",
+        status=HTTPStatus.BAD_REQUEST,
     )
 
     entry = ledger.all_entries[-1]
     entry_hash = hash_entry(entry)
-    _entry_source, sha256sum = get_entry_slice(entry)
+    sha256sum = get_entry_slice(entry).sha256sum
 
     # delete entry
     response = test_client.delete(
@@ -701,9 +817,13 @@ def test_api_add_entries(
                 "tags": [],
                 "links": [],
                 "narration": "",
-                "meta": {},
+                "meta": [["filename", "/path/to/import.csv"], ["lineno", 42]],
                 "postings": [
-                    {"account": "Assets:US:ETrade:Cash", "amount": "100 USD"},
+                    {
+                        "account": "Assets:US:ETrade:Cash",
+                        "amount": "100 USD",
+                        "meta": [["lineno", 1]],
+                    },
                     {"account": "Assets:US:ETrade:GLD"},
                 ],
             },
@@ -715,7 +835,7 @@ def test_api_add_entries(
                 "tags": [],
                 "links": [],
                 "narration": "",
-                "meta": {},
+                "meta": [],
                 "postings": [
                     {"account": "Assets:US:ETrade:Cash", "amount": "100 USD"},
                     {"account": "Assets:US:ETrade:GLD"},
@@ -729,7 +849,7 @@ def test_api_add_entries(
                 "tags": [],
                 "links": [],
                 "narration": "Test",
-                "meta": {},
+                "meta": [],
                 "postings": [
                     {"account": "Assets:US:ETrade:Cash", "amount": "100 USD"},
                     {"account": "Assets:US:ETrade:GLD"},
@@ -742,9 +862,9 @@ def test_api_add_entries(
         err = test_client.put(url, json={"entries": "string"})
         assert_api_error(
             err,
-            "Invalid API request: Parameter `entries`"
-            " of incorrect type - expected <class 'list'>.",
-            HTTPStatus.BAD_REQUEST,
+            "Invalid API request: Expected `array`, got `str`"
+            " - at `$.entries`",
+            status=HTTPStatus.BAD_REQUEST,
         )
 
         response = test_client.put(url, json={"entries": entries})
@@ -775,8 +895,10 @@ def test_api_add_entries(
         ("select sum(day)", "sum"),
         ("journal from year = 2014 and month = 1", "journal"),
         (
-            "select day, position, units(position), balance, payee, tags"
-            " from year = 2014 and month = 1",
+            (
+                "select day, position, units(position), balance, payee, tags"
+                " from year = 2014 and month = 1"
+            ),
             "misc",
         ),
         (".help", "help"),
@@ -821,6 +943,25 @@ def test_api_query_result_error(test_client: FlaskClient) -> None:
     assert "Query parse error" in msg or "Query compilation error" in msg
 
 
+def test_api_help(test_client: FlaskClient) -> None:
+    response = test_client.get(
+        "/long-example/api/help",
+        query_string={"page_slug": "_index"},
+    )
+    data = assert_api_success(response)
+    assert isinstance(data, dict)
+    assert f"Fava <code>{version('fava')}</code>" in data["html"]
+    assert ["_index", "Index"] in data["pages"]
+
+
+def test_api_help_not_found(test_client: FlaskClient) -> None:
+    response = test_client.get(
+        "/long-example/api/help",
+        query_string={"page_slug": "asdfasdf"},
+    )
+    assert_api_error(response, "Not found.", status=HTTPStatus.NOT_FOUND)
+
+
 def test_api_commodities_empty(
     test_client: FlaskClient,
 ) -> None:
@@ -829,6 +970,16 @@ def test_api_commodities_empty(
     )
     data = assert_api_success(response)
     assert not data
+
+
+def test_api_journal_page(test_client: FlaskClient) -> None:
+    response = test_client.get(
+        "/long-example/api/journal_page?page=1&order=asc"
+    )
+    data = assert_api_success(response)
+    assert isinstance(data, dict)
+    assert data["page"] == 1
+    assert data["entries"]
 
 
 def test_api_journal_page_not_found(
@@ -840,6 +991,66 @@ def test_api_journal_page_not_found(
     assert_api_error(response, status=HTTPStatus.NOT_FOUND)
 
 
+def test_api_account_journal_page(test_client: FlaskClient) -> None:
+    page = assert_api_success(
+        test_client.get(
+            "/long-example/api/account_journal_page",
+            query_string={
+                "account_name": "Assets",
+                "page": 1,
+                "order": "desc",
+            },
+        )
+    )
+    assert isinstance(page, dict)
+    assert page["total_pages"] == 1
+
+    page_asc = assert_api_success(
+        test_client.get(
+            "/long-example/api/account_journal_page",
+            query_string={"account_name": "Assets", "page": 1, "order": "asc"},
+        )
+    )
+    assert isinstance(page_asc, dict)
+    assert page_asc["journal"] == page["journal"][::-1]
+
+    response = test_client.get(
+        "/long-example/api/account_journal_page",
+        query_string={"account_name": "Assets", "page": 2, "order": "desc"},
+    )
+    assert_api_error(response, status=HTTPStatus.NOT_FOUND)
+
+
+def test_api_journal_page_invalid_page(
+    test_client: FlaskClient,
+) -> None:
+    response = test_client.get(
+        "/long-example/api/journal_page?page=asdf&order=desc"
+    )
+    assert_api_error(
+        response,
+        "Invalid API request: Expected `int`, got `str` - at `$.page`",
+        status=HTTPStatus.BAD_REQUEST,
+    )
+
+
+def test_api_account_report_empty(
+    test_client: FlaskClient,
+) -> None:
+    """A filter matching no entries gives empty interval balances."""
+    response = test_client.get(
+        "/long-example/api/account_report",
+        query_string={
+            "account_name": "Assets",
+            "accumulate": True,
+            "filter": "payee:asdf",
+        },
+    )
+    data = assert_api_success(response)
+    assert isinstance(data, dict)
+    assert data == {"budgets": {}, "dates": [], "interval_balances": []}
+
+
 def test_api_filter_error(
     test_client: FlaskClient,
 ) -> None:
@@ -847,6 +1058,36 @@ def test_api_filter_error(
         "/long-example/api/commodities?time=20",
     )
     assert_api_error(response, status=HTTPStatus.BAD_REQUEST)
+
+
+@pytest.mark.parametrize(
+    ("time", "expected"),
+    [
+        (
+            "2014-12",
+            {"value": {"previous": "2014-11", "next": "2015-01"}},
+        ),
+        (
+            "2014 - 2015",
+            {"value": {"previous": None, "next": None}},
+        ),
+        (
+            "asdf",
+            {"error": "Unexpected 'a' in parsed expression."},
+        ),
+        (
+            "2015 - 2014",
+            {"error": "End date needs to be after begin date."},
+        ),
+    ],
+)
+def test_api_time_filter(
+    test_client: FlaskClient, time: str, expected: dict[str, object]
+) -> None:
+    response = test_client.get(
+        "/long-example/api/time_filter", query_string={"time": time}
+    )
+    assert_api_success(response, expected)
 
 
 @pytest.mark.parametrize(
@@ -865,17 +1106,26 @@ def test_api_filter_error(
             "/long-example/api/balance_sheet?conversion=at_value",
         ),
         (
-            "account_report_off_by_one_journal",
+            "account_charts_off_by_one",
             (
-                "/off-by-one/api/account_report"
-                "?interval=day&conversion=at_value&a=Assets"
+                "/off-by-one/api/account_charts"
+                "?interval=day&conversion=at_value&account_name=Assets"
+            ),
+        ),
+        (
+            "account_journal_page_off_by_one",
+            (
+                "/off-by-one/api/account_journal_page"
+                "?interval=day&conversion=at_value&account_name=Assets"
+                "&page=1&order=desc"
             ),
         ),
         (
             "account_report_off_by_one",
             (
                 "/off-by-one/api/account_report"
-                "?interval=day&conversion=at_value&a=Assets&r=balances"
+                "?interval=day&conversion=at_value&account_name=Assets"
+                "&accumulate=true"
             ),
         ),
         ("statistics", "/long-example/api/statistics"),

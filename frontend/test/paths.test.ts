@@ -3,9 +3,9 @@ import { test } from "node:test";
 
 import {
   basename,
-  dirnameBasename,
-  documentHasAccount,
+  document_has_account,
   ext,
+  split,
 } from "../src/lib/paths.ts";
 
 test("get basename of file", () => {
@@ -28,47 +28,38 @@ test("get file extension", () => {
 test("detect account of document", () => {
   equal(
     true,
-    documentHasAccount("/home/Assets/Cash/document.pdf", "Assets:Cash"),
+    document_has_account("/home/Assets/Cash/document.pdf", "Assets:Cash"),
   );
   equal(
     false,
-    documentHasAccount("/home/Assets/Test/Cash/document.pdf", "Assets:Cash"),
+    document_has_account("/home/Assets/Test/Cash/document.pdf", "Assets:Cash"),
   );
   equal(
     true,
-    documentHasAccount("C:\\Assets\\Cash\\document.pdf", "Assets:Cash"),
+    document_has_account("C:\\Assets\\Cash\\document.pdf", "Assets:Cash"),
   );
   equal(
     false,
-    documentHasAccount("C:\\Assets\\Test\\Cash\\document.pdf", "Assets:Cash"),
+    document_has_account("C:\\Assets\\Test\\Cash\\document.pdf", "Assets:Cash"),
   );
 });
 
 test("get dirname and basename", () => {
-  deepEqual(dirnameBasename(""), ["", ""]);
-  deepEqual(dirnameBasename("/"), ["", "/"]);
-  deepEqual(dirnameBasename("/data"), ["/", "data"]);
-  deepEqual(dirnameBasename("/data/financials"), ["/data/", "financials"]);
-  deepEqual(dirnameBasename("/data/financials/main.bean"), [
+  deepEqual(split(""), ["", ""]);
+  deepEqual(split("/"), ["", "/"]);
+  deepEqual(split("/data"), ["/", "data"]);
+  deepEqual(split("/data/financials"), ["/data/", "financials"]);
+  deepEqual(split("/data/financials/main.bean"), [
     "/data/financials/",
     "main.bean",
   ]);
-  deepEqual(dirnameBasename("C:\\"), ["", "C:\\"]);
-  deepEqual(dirnameBasename("C:\\data"), ["C:\\", "data"]);
-  deepEqual(dirnameBasename("C:\\data\\financials"), [
-    "C:\\data\\",
-    "financials",
-  ]);
-  deepEqual(dirnameBasename("C:\\data\\financials\\main.bean"), [
+  deepEqual(split("C:\\"), ["", "C:\\"]);
+  deepEqual(split("C:\\data"), ["C:\\", "data"]);
+  deepEqual(split("C:\\data\\financials"), ["C:\\data\\", "financials"]);
+  deepEqual(split("C:\\data\\financials\\main.bean"), [
     "C:\\data\\financials\\",
     "main.bean",
   ]);
-  deepEqual(dirnameBasename("C:\\data/financials"), [
-    "C:\\data/",
-    "financials",
-  ]);
-  deepEqual(dirnameBasename("C:/data\\financials"), [
-    "C:/data\\",
-    "financials",
-  ]);
+  deepEqual(split("C:\\data/financials"), ["C:\\data/", "financials"]);
+  deepEqual(split("C:/data\\financials"), ["C:/data\\", "financials"]);
 });

@@ -2,24 +2,25 @@ from __future__ import annotations
 
 from datetime import date
 from typing import TYPE_CHECKING
-from unittest import mock
 
 import pytest
 
 from rustfava.util.date import DateRange
 from rustfava.util.date import dateranges
 from rustfava.util.date import Day
+from rustfava.util.date import END_OF_YEAR
+from rustfava.util.date import FiscalQuarter
+from rustfava.util.date import FiscalYear
 from rustfava.util.date import FiscalYearEnd
-from rustfava.util.date import get_fiscal_period
+from rustfava.util.date import FiscalYearEnds
+from rustfava.util.date import FyeHasNoQuartersError
+from rustfava.util.date import get_interval
 from rustfava.util.date import interval_ends
-from rustfava.util.date import INTERVALS
 from rustfava.util.date import InvalidDateRangeError
 from rustfava.util.date import Month
 from rustfava.util.date import month_offset
-from rustfava.util.date import parse_date
 from rustfava.util.date import parse_fye_string
 from rustfava.util.date import Quarter
-from rustfava.util.date import substitute
 from rustfava.util.date import Week
 from rustfava.util.date import Year
 
@@ -31,32 +32,47 @@ fromisoformat = date.fromisoformat
 
 
 def test_interval() -> None:
-    assert INTERVALS.get("month") is Month
-    assert INTERVALS.get("year") is Year
-    assert INTERVALS.get("asdfasdf") is None
-    assert Year.label
-    assert Quarter.label
-    assert Month.label
-    assert Week.label
-    assert Day.label
+    assert get_interval("month", END_OF_YEAR) is Month
+    assert get_interval("year", END_OF_YEAR) is Year
+    assert get_interval("asdfasdf", END_OF_YEAR) is None
+    assert hash(FiscalYearEnds.UK)
+    assert parse_fye_string("04-05") == FiscalYearEnds.UK
+
+
+def test_get_interval_fiscal() -> None:
+    assert get_interval("fiscal_year", END_OF_YEAR) is None
+    assert get_interval("fiscal_quarter", END_OF_YEAR) is None
+    assert get_interval("fiscal_year", FiscalYearEnds.UK) == FiscalYear(
+        FiscalYearEnds.UK
+    )
+    assert get_interval(
+        "fiscal_quarter", FiscalYearEnds.AU_NZ
+    ) == FiscalQuarter(FiscalYearEnds.AU_NZ)
+    assert get_interval("asdf", FiscalYearEnds.UK) is None
+    assert get_interval("fiscal_quarter", FiscalYearEnds.UK) is None
+    assert get_interval("FISCAL_YEAR", FiscalYearEnds.UK) == FiscalYear(
+        FiscalYearEnds.UK
+    )
 
 
 @pytest.mark.parametrize(
-    ("input_date_string", "interval", "expect"),
+    ("fye", "input_date_string", "expect"),
     [
-        ("2016-01-01", Day, "2016-01-01"),
-        ("2016-01-04", Week, "2016-W01"),
-        ("2016-01-04", Month, "2016-01"),
-        ("2016-01-04", Quarter, "2016-Q1"),
-        ("2016-01-04", Year, "2016"),
+        (END_OF_YEAR, "2023-01-01", 2023),
+        (END_OF_YEAR, "2023-12-31", 2023),
+        (FiscalYearEnds.ZA, "2023-02-28", 2023),
+        (FiscalYearEnds.ZA, "2023-03-01", 2024),
+        (FiscalYearEnds.UK, "2024-04-05", 2024),
+        (FiscalYearEnds.UK, "2024-04-06", 2025),
+        (FiscalYearEnds.JP, "2024-02-02", 2023),
+        (FiscalYearEnds.JP, "2024-03-31", 2023),
+        (FiscalYearEnds.JP, "2024-04-01", 2024),
     ],
 )
-def test_interval_format(
-    input_date_string: str,
-    interval: Interval,
-    expect: str,
+def test_fye_get_fiscal_year_from_date(
+    fye: FiscalYearEnd, input_date_string: str, expect: int
 ) -> None:
-    assert interval.format_date(fromisoformat(input_date_string)) == expect
+    assert fye.fiscal_year(fromisoformat(input_date_string)) == expect
 
 
 @pytest.mark.parametrize(
@@ -75,17 +91,20 @@ def test_interval_format(
     ],
 )
 def test_get_next_interval(
-    input_date_string: str,
-    interval: Interval,
-    expect: str,
+    input_date_string: str, interval: Interval, expect: str
 ) -> None:
     res = interval.get_next(fromisoformat(input_date_string))
     assert res == fromisoformat(expect)
 
 
 def test_get_next_interval_max() -> None:
-    for interval in set(INTERVALS.values()):
-        assert interval.get_next(date.max) == date.max
+    assert Day.get_next(date.max) == date.max
+    assert Week.get_next(date.max) == date.max
+    assert Month.get_next(date.max) == date.max
+    assert Quarter.get_next(date.max) == date.max
+    assert Year.get_next(date.max) == date.max
+    assert FiscalQuarter(FiscalYearEnds.JP).get_next(date.max) == date.max
+    assert FiscalYear(FiscalYearEnds.JP).get_next(date.max) == date.max
 
 
 @pytest.mark.parametrize(
@@ -101,17 +120,49 @@ def test_get_next_interval_max() -> None:
         ("2016-12-31", Month, "2016-12-01"),
         ("2016-12-31", Quarter, "2016-10-01"),
         ("2016-12-31", Year, "2016-01-01"),
+        ("2016-04-01", Quarter, "2016-04-01"),
+        ("2016-04-15", Quarter, "2016-04-01"),
+        ("2016-07-01", Quarter, "2016-07-01"),
+        ("2016-09-30", Quarter, "2016-07-01"),
+        ("2016-10-01", Quarter, "2016-10-01"),
         ("9999-12-31", Quarter, "9999-10-01"),
         ("9999-12-31", Year, "9999-01-01"),
     ],
 )
 def test_get_prev_interval(
-    input_date_string: str,
-    interval: Interval,
-    expect: str,
+    input_date_string: str, interval: Interval, expect: str
 ) -> None:
     res = interval.get_prev(fromisoformat(input_date_string))
     assert res == fromisoformat(expect)
+
+
+@pytest.mark.parametrize(
+    ("input_date_string", "fye", "expect"),
+    [
+        ("2016-01-01", FiscalYearEnds.ZA, "2015-03-01"),
+        ("2016-02-28", FiscalYearEnds.ZA, "2015-03-01"),
+        ("2016-02-29", FiscalYearEnds.ZA, "2015-03-01"),
+        ("2016-03-01", FiscalYearEnds.ZA, "2016-03-01"),
+        ("2016-01-01", FiscalYearEnds.UK, "2015-04-06"),
+        ("2016-02-28", FiscalYearEnds.UK, "2015-04-06"),
+        ("2016-06-01", FiscalYearEnds.UK, "2016-04-06"),
+        ("2016-01-01", FiscalYearEnds.JP, "2015-04-01"),
+        ("2016-02-28", FiscalYearEnds.JP, "2015-04-01"),
+        ("2016-06-01", FiscalYearEnds.JP, "2016-04-01"),
+        ("2016-01-01", END_OF_YEAR, "2016-01-01"),
+        ("2016-12-31", END_OF_YEAR, "2016-01-01"),
+    ],
+)
+def test_get_prev_interval_fiscal_year(
+    input_date_string: str, fye: FiscalYearEnd, expect: str
+) -> None:
+    interval = FiscalYear(fye)
+    input_date = fromisoformat(input_date_string)
+    expect_date = fromisoformat(expect)
+    assert interval.get_prev(input_date) == expect_date
+    assert interval.get_next(input_date) == expect_date.replace(
+        year=expect_date.year + 1
+    )
 
 
 @pytest.mark.parametrize(
@@ -121,18 +172,8 @@ def test_get_prev_interval(
             "2014-03-05",
             "2014-05-05",
             Month,
-            [
-                "2014-03-01",
-                "2014-04-01",
-                "2014-05-01",
-                "2014-06-01",
-            ],
-            [
-                "2014-03-05",
-                "2014-04-01",
-                "2014-05-01",
-                "2014-05-05",
-            ],
+            ["2014-03-01", "2014-04-01", "2014-05-01", "2014-06-01"],
+            ["2014-03-05", "2014-04-01", "2014-05-01", "2014-05-05"],
         ),
         (
             "2014-01-01",
@@ -157,27 +198,15 @@ def test_get_prev_interval(
             "2014-03-05",
             "2014-05-05",
             Year,
-            [
-                "2014-01-01",
-                "2015-01-01",
-            ],
-            [
-                "2014-03-05",
-                "2014-05-05",
-            ],
+            ["2014-01-01", "2015-01-01"],
+            ["2014-03-05", "2014-05-05"],
         ),
         (
             "2014-01-01",
             "2014-05-01",
             Year,
-            [
-                "2014-01-01",
-                "2015-01-01",
-            ],
-            [
-                "2014-01-01",
-                "2014-05-01",
-            ],
+            ["2014-01-01", "2015-01-01"],
+            ["2014-01-01", "2014-05-01"],
         ),
     ],
 )
@@ -209,137 +238,6 @@ def test_dateranges_single_date() -> None:
 
 
 @pytest.mark.parametrize(
-    ("string", "output"),
-    [
-        ("year", "2016"),
-        ("(year-1)", "2015"),
-        ("year-1-2", "2015-2"),
-        ("(year)-1-2", "2016-1-2"),
-        ("(year+3)", "2019"),
-        ("(year+3)month", "20192016-06"),
-        ("(year-1000)", "1016"),
-        ("quarter", "2016-Q2"),
-        ("quarter+2", "2016-Q4"),
-        ("quarter+20", "2021-Q2"),
-        ("(month)", "2016-06"),
-        ("month+6", "2016-12"),
-        ("(month+24)", "2018-06"),
-        ("week", "2016-W25"),
-        ("week+20", "2016-W45"),
-        ("week+2000", "2054-W43"),
-        ("day", "2016-06-24"),
-        ("day+20", "2016-07-14"),
-    ],
-)
-def test_substitute(string: str, output: str) -> None:
-    with mock.patch("rustfava.util.date.local_today") as mock_local_today:
-        mock_local_today.return_value = fromisoformat("2016-06-24")
-        assert substitute(string) == output
-
-
-@pytest.mark.parametrize(
-    ("fye_str", "test_date", "string", "output"),
-    [
-        ("06-30", "2018-02-02", "fiscal_year", "FY2018"),
-        ("06-30", "2018-08-02", "fiscal_year", "FY2019"),
-        ("06-30", "2018-07-01", "fiscal_year", "FY2019"),
-        ("06-30", "2018-08-02", "fiscal_year-1", "FY2018"),
-        ("06-30", "2018-02-02", "fiscal_year+6", "FY2024"),
-        ("06-30", "2018-08-02", "fiscal_year+6", "FY2025"),
-        ("06-30", "2018-08-02", "fiscal_quarter", "FY2019-Q1"),
-        ("06-30", "2018-10-01", "fiscal_quarter", "FY2019-Q2"),
-        ("06-30", "2018-12-30", "fiscal_quarter", "FY2019-Q2"),
-        ("06-30", "2018-02-02", "fiscal_quarter", "FY2018-Q3"),
-        ("06-30", "2018-07-03", "fiscal_quarter-1", "FY2018-Q4"),
-        ("06-30", "2018-07-03", "fiscal_quarter+6", "FY2020-Q3"),
-        ("15-31", "2018-02-02", "fiscal_year", "FY2017"),
-        ("15-31", "2018-05-02", "fiscal_year", "FY2018"),
-        ("15-31", "2018-05-02", "fiscal_year-1", "FY2017"),
-        ("15-31", "2018-02-02", "fiscal_year+6", "FY2023"),
-        ("15-31", "2018-05-02", "fiscal_year+6", "FY2024"),
-        ("15-31", "2018-02-02", "fiscal_quarter", "FY2017-Q4"),
-        ("15-31", "2018-05-02", "fiscal_quarter", "FY2018-Q1"),
-        ("15-31", "2018-08-02", "fiscal_quarter", "FY2018-Q2"),
-        ("15-31", "2018-11-02", "fiscal_quarter", "FY2018-Q3"),
-        ("15-31", "2018-05-02", "fiscal_quarter-1", "FY2017-Q4"),
-        ("15-31", "2018-05-02", "fiscal_quarter+6", "FY2019-Q3"),
-        ("04-05", "2018-07-03", "fiscal_quarter", None),
-    ],
-)
-def test_fiscal_substitute(
-    fye_str: str,
-    test_date: str,
-    string: str,
-    output: str | None,
-) -> None:
-    fye = parse_fye_string(fye_str)
-    with mock.patch("rustfava.util.date.datetime.date") as mock_date:
-        mock_date.today.return_value = fromisoformat(test_date)
-        mock_date.side_effect = date
-        if output is None:
-            with pytest.raises(
-                ValueError,
-                match="Cannot use fiscal quarter if fiscal year",
-            ):
-                substitute(string, fye)
-        else:
-            assert substitute(string, fye) == output
-
-
-@pytest.mark.parametrize(
-    ("expect_start", "expect_end", "text"),
-    [
-        ("2000-01-01", "2001-01-01", "   2000   "),
-        ("2010-10-01", "2010-11-01", "2010-10"),
-        ("2000-01-03", "2000-01-04", "2000-01-03"),
-        ("2014-12-29", "2015-01-05", "2015-W01"),
-        ("2024-12-30", "2025-01-06", "2025-W01"),
-        ("2015-04-01", "2015-07-01", "2015-Q2"),
-        ("2014-01-01", "2016-01-01", "2014 to 2015"),
-        ("2014-01-01", "2016-01-01", "2014-2015"),
-        ("2011-10-01", "2016-01-01", "2011-10 - 2015"),
-        ("2018-07-01", "2020-07-01", "FY2019 - FY2020"),
-        ("2018-07-01", "2021-01-01", "FY2019 - 2020"),
-        ("2010-07-01", "2015-07-01", "FY2011 to FY2015"),
-        ("2011-01-01", "2015-07-01", "2011 to FY2015"),
-    ],
-)
-def test_parse_date(expect_start: str, expect_end: str, text: str) -> None:
-    expected = (fromisoformat(expect_start), fromisoformat(expect_end))
-    assert parse_date(text, FiscalYearEnd(6, 30)) == expected
-    if "FY" not in text:
-        assert parse_date(text, None) == expected
-
-
-def test_parse_date_empty() -> None:
-    assert parse_date("     ", FiscalYearEnd(6, 30)) == (None, None)
-    assert parse_date("     ", None) == (None, None)
-
-
-@pytest.mark.parametrize(
-    ("expect_start", "expect_end", "text"),
-    [
-        ("2014-01-01", "2016-06-27", "year-2-day+2"),
-        ("2016-01-01", "2016-06-25", "year-day"),
-        ("2015-01-01", "2017-01-01", "2015-year"),
-        ("2016-01-01", "2016-04-01", "quarter-1"),
-        ("2013-07-01", "2014-07-01", "fiscal_year-2"),
-        ("2016-04-01", "2016-07-01", "fiscal_quarter"),
-    ],
-)
-def test_parse_date_relative(
-    expect_start: str,
-    expect_end: str,
-    text: str,
-) -> None:
-    start, end = fromisoformat(expect_start), fromisoformat(expect_end)
-    with mock.patch("rustfava.util.date.datetime.date") as mock_date:
-        mock_date.today.return_value = fromisoformat("2016-06-24")
-        mock_date.side_effect = date
-        assert parse_date(text, FiscalYearEnd(6, 30)) == (start, end)
-
-
-@pytest.mark.parametrize(
     ("interval", "date_str", "expect"),
     [
         (Day, "2016-05-01", 1),
@@ -354,17 +252,18 @@ def test_parse_date_relative(
         (Month, "2015-02-01", 28),
         (Month, "2016-01-01", 31),
         (Quarter, "2015-02-01", 90),
+        (Quarter, "2015-04-01", 91),
         (Quarter, "2015-05-01", 91),
+        (Quarter, "2015-07-01", 92),
         (Quarter, "2016-02-01", 91),
+        (Quarter, "2016-10-15", 92),
         (Quarter, "2016-12-01", 92),
         (Year, "2015-02-01", 365),
         (Year, "2016-01-01", 366),
     ],
 )
 def test_number_of_days_in_period(
-    interval: Interval,
-    date_str: str,
-    expect: int,
+    interval: Interval, date_str: str, expect: int
 ) -> None:
     assert interval.number_of_days(fromisoformat(date_str)) == expect
 
@@ -372,70 +271,68 @@ def test_number_of_days_in_period(
 @pytest.mark.parametrize(
     ("date_input", "offset", "expected"),
     [
-        ("2018-01-12", 0, "2018-01-12"),
+        ("2018-01-01", 0, "2018-01-01"),
         ("2018-01-01", -3, "2017-10-01"),
-        ("2018-01-30", 1, None),  # raises value error, as it should
-        ("2018-01-12", 13, "2019-02-12"),
-        ("2018-01-12", -13, "2016-12-12"),
+        ("2018-01-01", 13, "2019-02-01"),
+        ("2018-01-01", -13, "2016-12-01"),
     ],
 )
-def test_month_offset(
-    date_input: str,
-    offset: int,
-    expected: str | None,
-) -> None:
+def test_month_offset(date_input: str, offset: int, expected: str) -> None:
     start_date = fromisoformat(date_input)
-    if expected is None:
-        with pytest.raises(ValueError, match=r"day .* range"):
-            month_offset(start_date, offset)
-    else:
-        assert str(month_offset(start_date, offset)) == expected
+    assert month_offset(start_date, offset) == fromisoformat(expected)
 
 
 @pytest.mark.parametrize(
-    ("year", "quarter", "fye_str", "expect_start", "expect_end"),
+    ("year", "fye", "expect_start"),
     [
-        # standard calendar year [FYE=12-31]
-        (2018, None, "12-31", "2018-01-01", "2019-01-01"),
-        (2018, 1, "12-31", "2018-01-01", "2018-04-01"),
-        (2018, 3, "12-31", "2018-07-01", "2018-10-01"),
-        (2018, 4, "12-31", "2018-10-01", "2019-01-01"),
-        # US fiscal year [FYE=09-30]
-        (2018, None, "09-30", "2017-10-01", "2018-10-01"),
-        (2018, 3, "09-30", "2018-04-01", "2018-07-01"),
-        # 30th June - Australia and NZ [FYE=06-30]
-        (2018, None, "06-30", "2017-07-01", "2018-07-01"),
-        (2018, 1, "06-30", "2017-07-01", "2017-10-01"),
-        (2018, 2, "06-30", "2017-10-01", "2018-01-01"),
-        (2018, 4, "06-30", "2018-04-01", "2018-07-01"),
-        # 5th Apr - UK [FYE=04-05]
-        (2018, None, "04-05", "2017-04-06", "2018-04-06"),
-        (2018, 1, "04-05", "None", "None"),
-        # 28th February - consider leap years [FYE=02-28]
-        (2016, None, "02-28", "2015-03-01", "2016-03-01"),
-        (2017, None, "02-28", "2016-03-01", "2017-03-01"),
-        # 1st Apr (last year) - JP [FYE=15-31]
-        (2018, None, "15-31", "2018-04-01", "2019-04-01"),
-        (2018, 1, "15-31", "2018-04-01", "2018-07-01"),
-        (2018, 4, "15-31", "2019-01-01", "2019-04-01"),
-        # None
-        (2018, None, None, "2018-01-01", "2019-01-01"),
-        # expected errors
-        (2018, 0, "12-31", "None", "None"),
-        (2018, 5, "12-31", "None", "None"),
+        (2018, END_OF_YEAR, "2018-01-01"),
+        (2018, FiscalYearEnds.US, "2017-10-01"),
+        (2018, FiscalYearEnds.AU_NZ, "2017-07-01"),
+        (2018, FiscalYearEnds.UK, "2017-04-06"),
+        (2016, FiscalYearEnds.ZA, "2015-03-01"),
+        (2017, FiscalYearEnds.ZA, "2016-03-01"),
+        (2018, FiscalYearEnds.JP, "2018-04-01"),
     ],
 )
 def test_get_fiscal_period(
-    year: int,
-    quarter: int | None,
-    fye_str: str | None,
-    expect_start: str,
-    expect_end: str,
+    year: int, fye: FiscalYearEnd, expect_start: str
 ) -> None:
-    fye = parse_fye_string(fye_str) if fye_str else None
-    start_date, end_date = get_fiscal_period(year, fye, quarter)
-    assert str(start_date) == expect_start
-    assert str(end_date) == expect_end
+    begin = fye.begin_date_for_year(year)
+    assert str(begin) == expect_start
+
+
+@pytest.mark.parametrize(
+    ("input_date_string", "fye", "expect_start"),
+    [
+        ("2018-01-01", END_OF_YEAR, "2018-01-01"),
+        ("2018-08-15", END_OF_YEAR, "2018-07-01"),
+        ("2018-12-31", END_OF_YEAR, "2018-10-01"),
+        ("2018-05-20", FiscalYearEnds.US, "2018-04-01"),
+        ("2018-07-01", FiscalYearEnds.AU_NZ, "2018-07-01"),
+        ("2018-06-30", FiscalYearEnds.AU_NZ, "2018-04-01"),
+        ("2018-11-30", FiscalYearEnds.AU_NZ, "2018-10-01"),
+        ("2018-12-31", FiscalYearEnds.JP, "2018-10-01"),
+        ("2019-01-01", FiscalYearEnds.JP, "2019-01-01"),
+    ],
+)
+def test_fiscal_quarter_get_prev(
+    input_date_string: str, fye: FiscalYearEnd, expect_start: str
+) -> None:
+    interval = FiscalQuarter(fye)
+    res = interval.get_prev(fromisoformat(input_date_string))
+    assert res == fromisoformat(expect_start)
+
+
+def test_fiscal_quarter_without_quarters() -> None:
+    with pytest.raises(FyeHasNoQuartersError):
+        FiscalQuarter(FiscalYearEnds.UK)
+
+
+def test_fiscal_year_end() -> None:
+    with pytest.raises(ValueError, match="Invalid fiscal year end month"):
+        FiscalYearEnd(0, 12)
+    with pytest.raises(ValueError, match="Invalid fiscal year end month"):
+        FiscalYearEnd(25, 12)
 
 
 @pytest.mark.parametrize(

@@ -1,81 +1,52 @@
 <script lang="ts">
   import {
     get_narration_transaction,
-    get_narrations,
-    get_payee_accounts,
     get_payee_transaction,
   } from "../api/index.ts";
-  import AutocompleteInput from "../AutocompleteInput.svelte";
+  import AutocompleteInput from "../components/AutocompleteInput.svelte";
   import type { EntryMetadata, Transaction } from "../entries/index.ts";
   import { Posting } from "../entries/index.ts";
   import { _ } from "../i18n.ts";
   import { move } from "../lib/array.ts";
-  import { notify_err } from "../notifications.ts";
   import { payees } from "../stores/index.ts";
+  import { ledger_mtime } from "../stores/mtime.ts";
   import AddMetadataButton from "./AddMetadataButton.svelte";
   import EntryMetadataSvelte from "./EntryMetadata.svelte";
   import PostingSvelte from "./Posting.svelte";
+  import {
+    fetch_narrations,
+    fetch_payee_accounts,
+  } from "./suggestions.svelte.ts";
 
   interface Props {
     entry: Transaction;
   }
 
   let { entry = $bindable() }: Props = $props();
-  let suggestions: string[] | undefined = $state.raw();
 
   let payee = $derived(entry.payee);
-  $effect(() => {
-    if (payee) {
-      suggestions = undefined;
-      if ($payees.includes(payee)) {
-        get_payee_accounts({ payee })
-          .then((s) => {
-            suggestions = s;
-          })
-          .catch((error: unknown) => {
-            notify_err(
-              error,
-              (err) =>
-                `Fetching account suggestions for payee ${payee} failed: ${err.message}`,
-            );
-          });
-      }
-    }
-  });
-
   let narration = $derived(entry.get_narration_tags_links());
-  let narration_suggestions: string[] = $state.raw([]);
-  $effect(() => {
-    get_narrations()
-      .then((s) => {
-        narration_suggestions = s;
-      })
-      .catch((error: unknown) => {
-        notify_err(
-          error,
-          (err) => `Fetching narration suggestions failed: ${err.message}`,
-        );
-      });
-  });
+
+  let payee_accounts = $derived(
+    $payees.includes(payee)
+      ? fetch_payee_accounts($ledger_mtime, payee)
+      : undefined,
+  );
 
   // Autofill complete transactions.
-  async function autocompleteSelectPayee() {
+  async function autocomplete_select_payee() {
     if (entry.narration || entry.postings.some((p) => !p.is_empty())) {
       return;
     }
-    const payee_transaction = await get_payee_transaction({
-      payee: entry.payee,
-    });
-    entry = payee_transaction.set("date", entry.date);
+    const transaction = await get_payee_transaction({ payee });
+    entry = transaction.set("date", entry.date);
   }
-  async function autocompleteSelectNarration() {
+  async function autocomplete_select_narration() {
     if (entry.payee || entry.postings.some((p) => !p.is_empty())) {
       return;
     }
-    const data = await get_narration_transaction({ narration });
-    data.set("date", entry.date);
-    entry = data;
-    narration = entry.get_narration_tags_links();
+    const transaction = await get_narration_transaction({ narration });
+    entry = transaction.set("date", entry.date);
   }
 
   // Always have one empty posting at the end.
@@ -86,105 +57,95 @@
   });
 </script>
 
-<div class="flex-column">
-  <div class="flex-row">
-    <input
-      type="date"
-      bind:value={
-        () => entry.date,
-        (date: string) => {
-          entry = entry.set("date", date);
-        }
-      }
-      required
-    />
-    <input
-      type="text"
-      name="flag"
-      bind:value={
-        () => entry.flag,
-        (flag: string) => {
-          entry = entry.set("flag", flag);
-        }
-      }
-      required
-    />
-    <label>
-      <span class="hide-on-desktop">{_("Payee")}:</span>
-      <AutocompleteInput
-        placeholder={_("Payee")}
-        bind:value={
-          () => entry.payee,
-          (payee: string) => {
-            entry = entry.set("payee", payee);
-          }
-        }
-        suggestions={$payees}
-        onSelect={autocompleteSelectPayee}
-        --autocomplete-wrapper-flex="1"
-      />
-    </label>
-    <label class="narration">
-      <span class="hide-on-desktop">{_("Narration")}:</span>
-      <AutocompleteInput
-        placeholder={_("Narration")}
-        bind:value={narration}
-        suggestions={narration_suggestions}
-        onSelect={autocompleteSelectNarration}
-        onEnter={() => {
-          entry = entry.set_narration_tags_links(narration);
-        }}
-        onBlur={() => {
-          entry = entry.set_narration_tags_links(narration);
-        }}
-        --autocomplete-wrapper-flex="2"
-      />
-      <AddMetadataButton
-        bind:meta={
-          () => entry.meta,
-          (meta: EntryMetadata) => {
-            entry = entry.set("meta", meta);
-          }
-        }
-      />
-    </label>
-  </div>
-  <EntryMetadataSvelte
-    bind:meta={
-      () => entry.meta,
-      (meta: EntryMetadata) => {
-        entry = entry.set("meta", meta);
+<div class="flex-row">
+  <input
+    type="date"
+    bind:value={
+      () => entry.date,
+      (date: string) => {
+        entry = entry.set("date", date);
       }
     }
+    required
   />
-  <div class="flex-row hide-on-desktop">
-    <span class="label">{_("Postings")}:</span>
-  </div>
-  {#each entry.postings, index (index)}
-    <!-- Using the indexed access (instead of `as posting` in the each) seems to track
-         the reactivity differently and avoids cursor jumping on the posting inputs. -->
-    {@const posting = entry.postings[index]}
-    {#if posting}
-      <PostingSvelte
-        bind:posting={
-          () => posting,
-          (posting: Posting) => {
-            entry = entry.set("postings", entry.postings.with(index, posting));
-          }
+  <input
+    type="text"
+    name="flag"
+    pattern="[*!&#?%A-Z]"
+    bind:value={
+      () => entry.flag,
+      (flag: string) => {
+        entry = entry.set("flag", flag);
+      }
+    }
+    required
+  />
+  <label>
+    <span class="hide-on-desktop">{_("Payee")}:</span>
+    <AutocompleteInput
+      placeholder={_("Payee")}
+      value={entry.payee}
+      onchange={(value: string) => {
+        entry = entry.set("payee", value);
+      }}
+      suggestions={$payees}
+      onselect={autocomplete_select_payee}
+      --autocomplete-wrapper-flex="1"
+    />
+  </label>
+  <label>
+    <span class="hide-on-desktop">{_("Narration")}:</span>
+    <AutocompleteInput
+      placeholder={_("Narration")}
+      value={narration}
+      suggestions={fetch_narrations($ledger_mtime).data}
+      onchange={(value: string) => {
+        entry = entry.set_narration_tags_links(value);
+      }}
+      onselect={autocomplete_select_narration}
+      --autocomplete-wrapper-flex="2"
+    />
+    <AddMetadataButton
+      bind:meta={
+        () => entry.meta,
+        (meta: EntryMetadata) => {
+          entry = entry.set("meta", meta);
         }
-        {index}
-        {suggestions}
-        date={entry.date}
-        move={({ from, to }: { from: number; to: number }) => {
-          entry = entry.set("postings", move(entry.postings, from, to));
-        }}
-        remove={() => {
-          entry = entry.set("postings", entry.postings.toSpliced(index, 1));
-        }}
-      />
-    {/if}
-  {/each}
+      }
+    />
+  </label>
 </div>
+<EntryMetadataSvelte
+  bind:meta={
+    () => entry.meta,
+    (meta: EntryMetadata) => {
+      entry = entry.set("meta", meta);
+    }
+  }
+/>
+<div class="flex-row hide-on-desktop">
+  <span class="label">{_("Postings")}:</span>
+</div>
+<!-- eslint-disable-next-line svelte/require-each-key -->
+{#each entry.postings as posting, index}
+  <PostingSvelte
+    bind:posting={
+      () => posting,
+      (posting: Posting) => {
+        entry = entry.set("postings", entry.postings.with(index, posting));
+      }
+    }
+    {index}
+    suggestions={payee_accounts?.data}
+    date={entry.date}
+    move={({ from, to }: { from: number; to: number }) => {
+      entry = entry.set("postings", move(entry.postings, from, to));
+    }}
+    remove={() => {
+      entry = entry.set("postings", entry.postings.toSpliced(index, 1));
+    }}
+  />
+{/each}
 
 <style>
   input[name="flag"] {

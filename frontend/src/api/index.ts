@@ -1,22 +1,30 @@
 import { get as store_get } from "svelte/store";
 
+import { charts_validator } from "../charts/index.ts";
 import {
   Document,
   type Entry,
-  entryValidator,
   Event,
+  entry_validator,
   Transaction,
 } from "../entries/index.ts";
 import type { NonEmptyArray } from "../lib/array.ts";
 import { fetch_json } from "../lib/fetch.ts";
 import type { Validator } from "../lib/validation.ts";
-import { array, boolean, number, object, string } from "../lib/validation.ts";
+import {
+  array,
+  boolean,
+  number,
+  object,
+  string,
+  tuple,
+} from "../lib/validation.ts";
 import { notify, notify_err } from "../notifications.ts";
 import { query_validator } from "../reports/query/query_table.ts";
-import { router } from "../router.ts";
 import { base_url } from "../stores/index.ts";
 import { set_mtime } from "../stores/mtime.ts";
 import {
+  account_journal_page_validator,
   account_report_validator,
   commodities_validator,
   context_validator,
@@ -25,9 +33,10 @@ import {
   ledgerDataValidator,
   options_validator,
   returns_validator,
-  source_validator,
   type SourceFile,
+  source_validator,
   statistics_validator,
+  time_filter_validator,
   tree_report_validator,
 } from "./validators.ts";
 
@@ -46,6 +55,8 @@ class InvalidResponseDataError extends Error {
 type DeleteEndpoint = "document" | "source_slice";
 type GetEndpoint =
   | "balance_sheet"
+  | "account_charts"
+  | "account_journal_page"
   | "account_report"
   | "changed"
   | "commodities"
@@ -54,6 +65,7 @@ type GetEndpoint =
   | "errors"
   | "events"
   | "extract"
+  | "help"
   | "imports"
   | "income_statement"
   | "journal_page"
@@ -67,12 +79,12 @@ type GetEndpoint =
   | "query"
   | "returns"
   | "source"
-  | "statistics";
+  | "statistics"
+  | "time_filter";
 type PutEndpoint =
   | "add_document"
   | "add_entries"
   | "attach_document"
-  | "format_source"
   | "move"
   | "source"
   | "source_slice"
@@ -81,8 +93,9 @@ type PutEndpoint =
 type ApiEndpoint = DeleteEndpoint | GetEndpoint | PutEndpoint;
 
 type ApiParams = Partial<{
-  a: string;
+  accumulate: boolean;
   account: string;
+  account_name: string;
   conversion: string;
   currency: string;
   end_date: string;
@@ -96,9 +109,9 @@ type ApiParams = Partial<{
   narration: string;
   order: "asc" | "desc";
   page: number;
+  page_slug: string;
   payee: string;
   query_string: string;
-  r: string;
   sha256sum: string;
   time: string;
 }>;
@@ -135,7 +148,7 @@ async function fetch_and_handle_api_call<R>(
 ): Promise<R> {
   const json = await fetch_json(url, init);
   if (typeof json.mtime === "string") {
-    set_mtime(json.mtime);
+    set_mtime(json.mtime, init.signal);
   }
   const res = validator(json.data);
   return res.unwrap(InvalidResponseDataError);
@@ -143,16 +156,22 @@ async function fetch_and_handle_api_call<R>(
 
 /**
  * Define a function to call the endpoint with the required parameters.
+ *
+ * The returned function takes an optional abort signal to cancel the request.
  */
 function define_endpoint<T extends readonly ApiParam[], R>(
   endpoint: ApiEndpoint,
   validator: Validator<R>,
   accepted_params: T,
   method: "DELETE" | "GET" | "PUT" = "GET",
-): (params: Pick<ApiParams, T[number]>) => Promise<R> {
-  return async (params) => {
+): (params: Pick<ApiParams, T[number]>, signal?: AbortSignal) => Promise<R> {
+  return async (params, signal) => {
     const url = api_url(endpoint, accepted_params, params);
-    return fetch_and_handle_api_call(url, { method }, validator);
+    return fetch_and_handle_api_call(
+      url,
+      { method, signal: signal ?? null },
+      validator,
+    );
   };
 }
 
@@ -162,10 +181,14 @@ function define_endpoint<T extends readonly ApiParam[], R>(
 function define_paramless_endpoint<R>(
   endpoint: ApiEndpoint,
   validator: Validator<R>,
-): () => Promise<R> {
-  return async () => {
+): (signal?: AbortSignal) => Promise<R> {
+  return async (signal) => {
     const url = api_url(endpoint);
-    return fetch_and_handle_api_call(url, { method: "GET" }, validator);
+    return fetch_and_handle_api_call(
+      url,
+      { method: "GET", signal: signal ?? null },
+      validator,
+    );
   };
 }
 
@@ -227,10 +250,20 @@ const filters_conversion_interval = [
 
 // GET endpoints
 
+export const get_account_charts = define_endpoint(
+  "account_charts",
+  charts_validator,
+  [...filters_conversion_interval, "account_name"],
+);
+export const get_account_journal_page = define_endpoint(
+  "account_journal_page",
+  account_journal_page_validator,
+  [...filters_conversion_interval, "account_name", "page", "order"],
+);
 export const get_account_report = define_endpoint(
   "account_report",
   account_report_validator,
-  [...filters_conversion_interval, "a", "r"],
+  [...filters_conversion_interval, "account_name", "accumulate"],
 );
 export const get_balance_sheet = define_endpoint(
   "balance_sheet",
@@ -266,10 +299,15 @@ export const get_events = define_endpoint(
   array(Event.validator),
   filters,
 );
-export const get_extract = define_endpoint("extract", array(entryValidator), [
+export const get_extract = define_endpoint("extract", array(entry_validator), [
   "filename",
   "importer",
 ]);
+export const get_help = define_endpoint(
+  "help",
+  object({ html: string, pages: array(tuple(string, string)) }),
+  ["page_slug"],
+);
 export const get_imports = define_paramless_endpoint(
   "imports",
   importable_files_validator,
@@ -281,7 +319,10 @@ export const get_income_statement = define_endpoint(
 );
 export const get_journal_page = define_endpoint(
   "journal_page",
-  object({ journal: string, total_pages: number }),
+  object({
+    entries: array((json) => entry_validator(json).map((entry) => ({ entry }))),
+    total_pages: number,
+  }),
   [...filters_conversion_interval, "page", "order"],
 );
 export const get_ledger_data = define_paramless_endpoint(
@@ -328,6 +369,11 @@ export const get_statistics = define_endpoint(
   statistics_validator,
   filters,
 );
+export const get_time_filter = define_endpoint(
+  "time_filter",
+  time_filter_validator,
+  ["time"],
+);
 export const get_trial_balance = define_endpoint(
   "trial_balance",
   tree_report_validator,
@@ -345,8 +391,6 @@ export const put_attach_document: Put<{
   filename: string;
   entry_hash: string;
 }> = define_put_json("attach_document");
-export const put_format_source: Put<{ source: string }> =
-  define_put_json("format_source");
 const put_move: Put<{
   filename: string;
   account: string;
@@ -399,7 +443,7 @@ export async function delete_document(filename: string): Promise<boolean> {
 }
 
 /**
- * Save an array of entries.
+ * Save an array of entries and notify.
  * @param entries - an array of entries to save to the Beancount file.
  */
 export async function save_entries(
@@ -407,7 +451,6 @@ export async function save_entries(
 ): Promise<void> {
   try {
     const msg = await put_add_entries({ entries });
-    router.reload();
     notify(msg);
   } catch (error) {
     notify_err(error, (e) => `Saving failed: ${e.message}`);

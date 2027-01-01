@@ -3,59 +3,56 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-03-02 12:31+0200\n"
-"PO-Revision-Date: 2026-03-04 05:09+0000\n"
-"Last-Translator: kdm1jkm <me@kdm1jkm.com>\n"
+"PO-Revision-Date: 2026-10-25 13:45+0000\n"
+"Last-Translator: MunsuBahk <munsubahk@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Korean <https://hosted.weblate.org/projects/fava/fava/ko/>\n"
 "Language: ko\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Generator: Weblate 5.17-dev\n"
+"X-Generator: Weblate 2026.11.dev0\n"
 
-#: frontend/src/app.ts:84
+#: frontend/src/app.ts:80
 msgid "File change detected. Click to reload."
 msgstr "파일 변경이 감지되었습니다. 클릭하여 새로고침하세요."
 
-#: frontend/src/charts/ChartSwitcher.svelte:26
-#: frontend/src/reports/import/Extract.svelte:100
+#: frontend/src/charts/ChartSwitcher.svelte:35
 msgid "Previous"
 msgstr "이전"
 
-#: frontend/src/charts/ChartSwitcher.svelte:33
-#: frontend/src/reports/import/Extract.svelte:105
+#: frontend/src/charts/ChartSwitcher.svelte:42
 msgid "Next"
 msgstr "다음"
 
-#: frontend/src/charts/ConversionAndInterval.svelte:17
+#: frontend/src/charts/ConversionAndInterval.svelte:19
 msgid "At Cost"
 msgstr "취득원가"
 
-#: frontend/src/charts/ConversionAndInterval.svelte:19
+#: frontend/src/charts/ConversionAndInterval.svelte:21
 msgid "At Market Value"
 msgstr "시장가치"
 
-#: frontend/src/charts/ConversionAndInterval.svelte:21
+#: frontend/src/charts/ConversionAndInterval.svelte:23
 #: frontend/src/reports/journal/JournalHeaders.svelte:53
 msgid "Units"
 msgstr "수량"
 
-#: frontend/src/charts/ConversionAndInterval.svelte:23
+#: frontend/src/charts/ConversionAndInterval.svelte:25
 #, python-format
 msgid "Converted to %(currency)s"
 msgstr "%(currency)s(으)로 환산"
 
-#: frontend/src/charts/HierarchyContainer.svelte:33
+#: frontend/src/charts/HierarchyContainer.svelte:34
 msgid "Chart is empty."
 msgstr "차트가 비어 있습니다."
 
-#: frontend/src/editor/DeleteButton.svelte:11
+#: frontend/src/editor/DeleteButton.svelte:12
 msgid "Deleting…"
 msgstr "삭제 중…"
 
-#: frontend/src/editor/DeleteButton.svelte:11
-#: frontend/src/editor/DeleteButton.svelte:14
-#: frontend/src/reports/import/FileList.svelte:47
+#: frontend/src/editor/DeleteButton.svelte:12
+#: frontend/src/reports/import/FileList.svelte:71
 msgid "Delete"
 msgstr "삭제"
 
@@ -64,14 +61,25 @@ msgid "Saving…"
 msgstr "저장 중…"
 
 #: frontend/src/editor/SaveButton.svelte:14
-#: frontend/src/modals/AddEntry.svelte:66
-#: frontend/src/reports/import/Extract.svelte:115
+#: frontend/src/editor/SliceEditor.svelte:161
+#: frontend/src/modals/AddEntry.svelte:68
+#: frontend/src/reports/import/Extract.svelte:127
+#: frontend/src/reports/import/Extract.svelte:154
 msgid "Save"
 msgstr "저장"
 
-#: frontend/src/editor/SliceEditor.svelte:102
+#: frontend/src/editor/SliceEditor.svelte:143
+msgid "Duplicate"
+msgstr "복제"
+
+#: frontend/src/editor/SliceEditor.svelte:149
 msgid "reload"
 msgstr "새로고침"
+
+#: frontend/src/editor/SliceEditor.svelte:157
+#: frontend/src/modals/AddEntry.svelte:47
+msgid "Add"
+msgstr "추가"
 
 #: frontend/src/entry-forms/AccountInput.svelte:24
 msgid "Should be one of the declared accounts"
@@ -83,7 +91,7 @@ msgstr "선언된 계정 중 하나여야 합니다"
 #: frontend/src/reports/holdings/Holdings.svelte:25
 #: frontend/src/reports/holdings/Holdings.svelte:29
 #: frontend/src/reports/statistics/UpdateActivity.svelte:32
-#: frontend/src/sidebar/FilterForm.svelte:98
+#: frontend/src/sidebar/FilterForm.svelte:52
 msgid "Account"
 msgstr "계정"
 
@@ -93,18 +101,22 @@ msgstr "계정"
 msgid "Add metadata"
 msgstr "메타데이터 추가"
 
+#: frontend/src/entry-forms/AmountInput.svelte:36
+msgid "Amount"
+msgstr "금액"
+
 #: frontend/src/entry-forms/Balance.svelte:28
-#: frontend/src/modals/AddEntry.svelte:15
-#: frontend/src/reports/journal/JournalHeaders.svelte:56
+#: frontend/src/modals/AddEntry.svelte:20
+#: frontend/src/reports/journal/JournalHeaders.svelte:66
 #: frontend/src/reports/statistics/UpdateActivity.svelte:39
 msgid "Balance"
 msgstr "잔액"
 
-#: frontend/src/entry-forms/Balance.svelte:43
+#: frontend/src/entry-forms/Balance.svelte:44
 msgid "Number"
 msgstr "금액"
 
-#: frontend/src/entry-forms/Balance.svelte:54
+#: frontend/src/entry-forms/Balance.svelte:55
 #: frontend/src/reports/holdings/Holdings.svelte:35
 #: frontend/src/reports/holdings/Holdings.svelte:39
 msgid "Currency"
@@ -121,64 +133,66 @@ msgid "Value"
 msgstr "값"
 
 #: frontend/src/entry-forms/Note.svelte:27
-#: frontend/src/modals/AddEntry.svelte:16
+#: frontend/src/modals/AddEntry.svelte:21
 msgid "Note"
 msgstr "비고"
 
-#: frontend/src/entry-forms/Posting.svelte:100
-msgid "Amount"
-msgstr "금액"
-
-#: frontend/src/entry-forms/Transaction.svelte:111
-#: frontend/src/entry-forms/Transaction.svelte:113
+#: frontend/src/entry-forms/Transaction.svelte:83
+#: frontend/src/entry-forms/Transaction.svelte:85
+#: frontend/src/reports/import/Extract.svelte:87
+#: frontend/src/reports/import/group.ts:22
 #: frontend/src/reports/journal/JournalHeaders.svelte:51
 msgid "Payee"
 msgstr "거래처"
 
-#: frontend/src/entry-forms/Transaction.svelte:126
-#: frontend/src/entry-forms/Transaction.svelte:128
+#: frontend/src/entry-forms/Transaction.svelte:96
+#: frontend/src/entry-forms/Transaction.svelte:98
 #: frontend/src/reports/journal/JournalHeaders.svelte:51
 msgid "Narration"
 msgstr "적요"
 
-#: frontend/src/entry-forms/Transaction.svelte:159
+#: frontend/src/entry-forms/Transaction.svelte:126
 #: frontend/src/reports/journal/JournalFilters.svelte:44
 msgid "Postings"
 msgstr "분개"
 
-#: frontend/src/lib/interval.ts:22 src/fava/util/date.py:128
+#: frontend/src/lib/interval.ts:31
 msgid "Yearly"
 msgstr "연도별"
 
-#: frontend/src/lib/interval.ts:23 src/fava/util/date.py:148
+#: frontend/src/lib/interval.ts:32
+msgid "Per Fiscal Year"
+msgstr "회계연도별"
+
+#: frontend/src/lib/interval.ts:33
 msgid "Quarterly"
 msgstr "분기별"
 
-#: frontend/src/lib/interval.ts:24 src/fava/util/date.py:174
+#: frontend/src/lib/interval.ts:34
+msgid "Per Fiscal Quarter"
+msgstr "회계분기별"
+
+#: frontend/src/lib/interval.ts:35
 msgid "Monthly"
 msgstr "월별"
 
-#: frontend/src/lib/interval.ts:25 src/fava/util/date.py:196
+#: frontend/src/lib/interval.ts:36
 msgid "Weekly"
 msgstr "주별"
 
-#: frontend/src/lib/interval.ts:26 src/fava/util/date.py:221
+#: frontend/src/lib/interval.ts:37
 msgid "Daily"
 msgstr "일별"
 
-#: frontend/src/modals/AddEntry.svelte:14
+#: frontend/src/modals/AddEntry.svelte:19
 msgid "Transaction"
 msgstr "거래"
 
-#: frontend/src/modals/AddEntry.svelte:43
-msgid "Add"
-msgstr "추가"
-
-#: frontend/src/modals/AddEntry.svelte:64
+#: frontend/src/modals/AddEntry.svelte:66
 msgid "continue"
 msgstr "계속 추가"
 
-#: frontend/src/modals/Context.svelte:36 frontend/src/modals/Context.svelte:40
+#: frontend/src/modals/Context.svelte:37 frontend/src/modals/Context.svelte:41
 #: frontend/src/modals/EntryContextBalances.svelte:25
 msgid "Context"
 msgstr "관련내역"
@@ -196,7 +210,7 @@ msgid "Documents folder"
 msgstr "문서폴더"
 
 #: frontend/src/modals/DocumentUpload.svelte:195
-#: frontend/src/reports/import/ImportFileUpload.svelte:35
+#: frontend/src/reports/import/ImportFileUpload.svelte:36
 msgid "Upload"
 msgstr "업로드"
 
@@ -213,7 +227,7 @@ msgid "Location"
 msgstr "위치"
 
 #: frontend/src/modals/Export.svelte:13
-#: frontend/src/sidebar/AsideContents.svelte:73
+#: frontend/src/sidebar/AsideContents.svelte:78
 msgid "Export"
 msgstr "내보내기"
 
@@ -222,27 +236,27 @@ msgid "Download currently filtered entries as a Beancount file"
 msgstr "현재 필터가 적용된 항목을 Beancount 파일로 다운로드"
 
 #: frontend/src/reports/errors/Errors.svelte:24
-#: frontend/src/reports/route.ts:102
+#: frontend/src/reports/route.ts:110
 msgid "Error"
 msgstr "오류"
 
-#: frontend/src/reports/accounts/AccountReport.svelte:55
+#: frontend/src/reports/accounts/AccountReport.svelte:52
 msgid "Journal of all entries for this Account and Sub-Accounts"
 msgstr "이 계정 및 하위 계정의 전체 거래기록"
 
+#: frontend/src/reports/accounts/AccountReport.svelte:54
 #: frontend/src/reports/accounts/AccountReport.svelte:57
-#: frontend/src/reports/accounts/AccountReport.svelte:60
 msgid "Account Journal"
 msgstr "계정별거래기록"
 
+#: frontend/src/reports/accounts/AccountReport.svelte:63
 #: frontend/src/reports/accounts/AccountReport.svelte:66
-#: frontend/src/reports/accounts/AccountReport.svelte:69
-#: src/fava/json_api.py:785
+#: src/fava/json_api.py:802
 msgid "Changes"
 msgstr "변동"
 
+#: frontend/src/reports/accounts/AccountReport.svelte:72
 #: frontend/src/reports/accounts/AccountReport.svelte:75
-#: frontend/src/reports/accounts/AccountReport.svelte:78
 msgid "Balances"
 msgstr "잔액"
 
@@ -254,13 +268,13 @@ msgid "Date"
 msgstr "날짜"
 
 #: frontend/src/reports/commodities/CommodityTable.svelte:19
-#: frontend/src/reports/journal/JournalHeaders.svelte:56
-#: frontend/src/reports/journal/JournalHeaders.svelte:59
+#: frontend/src/reports/journal/JournalHeaders.svelte:66
+#: frontend/src/reports/journal/JournalHeaders.svelte:69
 msgid "Price"
 msgstr "가격"
 
 #: frontend/src/reports/commodities/index.ts:32
-#: frontend/src/sidebar/AsideContents.svelte:46
+#: frontend/src/sidebar/AsideContents.svelte:49
 msgid "Commodities"
 msgstr "통화/자산"
 
@@ -269,7 +283,7 @@ msgid "Move or rename document"
 msgstr "문서 이동/이름 변경"
 
 #: frontend/src/reports/documents/Documents.svelte:80
-#: frontend/src/reports/import/FileList.svelte:84
+#: frontend/src/reports/import/FileList.svelte:114
 msgid "Move"
 msgstr "이동"
 
@@ -278,7 +292,7 @@ msgid "Name"
 msgstr "이름"
 
 #: frontend/src/reports/documents/index.ts:19
-#: frontend/src/sidebar/AsideContents.svelte:47
+#: frontend/src/sidebar/AsideContents.svelte:50
 msgid "Documents"
 msgstr "문서"
 
@@ -309,17 +323,17 @@ msgstr "모두 접기"
 
 #: frontend/src/reports/editor/EditorMenu.svelte:81
 #: frontend/src/reports/options/index.ts:15
-#: frontend/src/sidebar/AsideContents.svelte:75
+#: frontend/src/sidebar/AsideContents.svelte:80
 msgid "Options"
 msgstr "옵션"
 
-#: frontend/src/reports/editor/index.ts:33
-#: frontend/src/sidebar/AsideContents.svelte:57
+#: frontend/src/reports/editor/index.ts:31
+#: frontend/src/sidebar/AsideContents.svelte:60
 msgid "Editor"
 msgstr "편집기"
 
 #: frontend/src/reports/errors/Errors.svelte:23
-#: frontend/src/reports/import/Extract.svelte:121
+#: frontend/src/reports/import/ExtractEntry.svelte:41
 msgid "Line"
 msgstr "행"
 
@@ -328,12 +342,12 @@ msgstr "행"
 msgid "Show source %(file)s:%(lineno)s"
 msgstr "소스 보기 %(file)s:%(lineno)s"
 
-#: frontend/src/reports/errors/Errors.svelte:77
+#: frontend/src/reports/errors/Errors.svelte:78
 msgid "No errors."
 msgstr "오류 없음."
 
 #: frontend/src/reports/errors/index.ts:6
-#: frontend/src/sidebar/AsideContents.svelte:68
+#: frontend/src/sidebar/AsideContents.svelte:73
 msgid "Errors"
 msgstr "오류"
 
@@ -343,7 +357,7 @@ msgstr "설명"
 
 #: frontend/src/reports/events/Events.svelte:16
 #: frontend/src/reports/events/index.ts:17
-#: frontend/src/sidebar/AsideContents.svelte:50
+#: frontend/src/sidebar/AsideContents.svelte:53
 msgid "Events"
 msgstr "이벤트"
 
@@ -356,10 +370,19 @@ msgstr "이벤트: %(type)s"
 msgid "No events."
 msgstr "이벤트 없음."
 
+#: frontend/src/reports/help/Help.svelte:11
+msgid "Help pages"
+msgstr "도움말페이지"
+
+#: frontend/src/reports/help/index.ts:35
+#: frontend/src/sidebar/AsideContents.svelte:81
+msgid "Help"
+msgstr "도움말"
+
 #: frontend/src/reports/holdings/Holdings.svelte:18
 #: frontend/src/reports/holdings/Holdings.svelte:20
 #: frontend/src/reports/holdings/index.ts:92
-#: frontend/src/sidebar/AsideContents.svelte:45
+#: frontend/src/sidebar/AsideContents.svelte:48
 msgid "Holdings"
 msgstr "보유자산"
 
@@ -380,55 +403,94 @@ msgstr "취득통화"
 #: frontend/src/reports/holdings/Holdings.svelte:56
 #: frontend/src/reports/query/index.ts:16
 #: frontend/src/reports/statistics/Statistics.svelte:24
-#: frontend/src/sidebar/AsideContents.svelte:31
+#: frontend/src/sidebar/AsideContents.svelte:34
 msgid "Query"
 msgstr "쿼리"
 
-#: frontend/src/reports/import/Extract.svelte:58
-#: frontend/src/reports/import/index.ts:59
-#: frontend/src/sidebar/AsideContents.svelte:72
+#: frontend/src/reports/import/Extract.svelte:80
+#: frontend/src/reports/import/index.ts:70
+#: frontend/src/sidebar/AsideContents.svelte:77
 msgid "Import"
 msgstr "가져오기"
 
-#: frontend/src/reports/import/Extract.svelte:76
+#: frontend/src/reports/import/Extract.svelte:83
+msgid "Group by"
+msgstr ""
+
+#: frontend/src/reports/import/Extract.svelte:85
+#, fuzzy
+#| msgid "Statistics"
+msgid "Status"
+msgstr "통계"
+
+#: frontend/src/reports/import/Extract.svelte:86
+#: frontend/src/reports/import/group.ts:17
+#, fuzzy
+#| msgid "Account"
+msgid "Accounts"
+msgstr "계정"
+
+#: frontend/src/reports/import/Extract.svelte:98
+msgid "Regroup"
+msgstr ""
+
+#: frontend/src/reports/import/Extract.svelte:112
+#, python-format
+msgid "%(count)s (%(to_import)s to import)"
+msgstr ""
+
+#: frontend/src/reports/import/ExtractEntry.svelte:29
 msgid "ignore duplicate"
 msgstr "중복무시"
 
-#: frontend/src/reports/import/Extract.svelte:120
+#: frontend/src/reports/import/ExtractEntry.svelte:40
 msgid "Source"
 msgstr "출처"
 
-#: frontend/src/reports/import/FileList.svelte:95
-msgid "Continue"
-msgstr "계속"
-
-#: frontend/src/reports/import/FileList.svelte:95
-msgid "Extract"
-msgstr "추출"
-
-#: frontend/src/reports/import/FileList.svelte:104
-msgid "Clear"
-msgstr "비우기"
-
-#: frontend/src/reports/import/Import.svelte:78
+#: frontend/src/reports/import/FileList.svelte:44
 msgid "Delete this file?"
 msgstr "이 파일을 삭제할까요?"
 
-#: frontend/src/reports/import/Import.svelte:145
+#: frontend/src/reports/import/FileList.svelte:127
+msgid "Continue"
+msgstr "계속"
+
+#: frontend/src/reports/import/FileList.svelte:127
+msgid "Extract"
+msgstr "추출"
+
+#: frontend/src/reports/import/FileList.svelte:136
+msgid "Clear"
+msgstr "비우기"
+
+#: frontend/src/reports/import/Import.svelte:172
 msgid "No files were found for import."
 msgstr "가져올 파일이 없습니다."
 
-#: frontend/src/reports/import/Import.svelte:148
+#: frontend/src/reports/import/Import.svelte:175
 msgid "Importable Files"
 msgstr "가져올 수 있는 파일"
 
-#: frontend/src/reports/import/Import.svelte:162
+#: frontend/src/reports/import/Import.svelte:187
 msgid "Non-importable Files"
 msgstr "가져올 수 없는 파일"
 
-#: frontend/src/reports/import/ImportFileUpload.svelte:33
+#: frontend/src/reports/import/ImportFileUpload.svelte:34
 msgid "Upload files for import"
 msgstr "가져올 파일 업로드"
+
+#: frontend/src/reports/import/group.ts:10
+#, fuzzy
+#| msgid "Duplicate"
+msgid "Duplicates"
+msgstr "복제"
+
+#: frontend/src/reports/import/group.ts:10
+#: frontend/src/reports/import/group.ts:38
+#, fuzzy
+#| msgid "Import"
+msgid "To import"
+msgstr "가져오기"
 
 #: frontend/src/reports/journal/JournalFilters.svelte:8
 #, python-format
@@ -475,17 +537,17 @@ msgstr "분개 토글"
 msgid "F"
 msgstr "F"
 
-#: frontend/src/reports/journal/JournalHeaders.svelte:55
-#: frontend/src/reports/journal/JournalHeaders.svelte:58
+#: frontend/src/reports/journal/JournalHeaders.svelte:64
+#: frontend/src/reports/journal/JournalHeaders.svelte:68
 msgid "Cost"
 msgstr "원가"
 
-#: frontend/src/reports/journal/JournalHeaders.svelte:55
+#: frontend/src/reports/journal/JournalHeaders.svelte:64
 msgid "Change"
 msgstr "변동"
 
-#: frontend/src/reports/journal/index.ts:58
-#: frontend/src/sidebar/AsideContents.svelte:30
+#: frontend/src/reports/journal/index.ts:59
+#: frontend/src/sidebar/AsideContents.svelte:33
 msgid "Journal"
 msgstr "거래기록"
 
@@ -507,7 +569,8 @@ msgstr "Beancount설정"
 
 #: frontend/src/reports/query/QueryEditor.svelte:21
 msgid "…enter a BQL query. 'help' to list available commands."
-msgstr "…BQL 쿼리를 입력하세요. 사용 가능한 명령어를 보려면 'help'를 입력하세요."
+msgstr ""
+"…BQL 쿼리를 입력하세요. 사용 가능한 명령어를 보려면 'help'를 입력하세요."
 
 #: frontend/src/reports/query/QueryEditor.svelte:40
 msgid "Submit"
@@ -555,76 +618,76 @@ msgstr "유형별거래수"
 msgid "Last Entry"
 msgstr "최근거래"
 
-#: frontend/src/reports/statistics/index.ts:37
-#: frontend/src/sidebar/AsideContents.svelte:54
+#: frontend/src/reports/statistics/index.ts:42
+#: frontend/src/sidebar/AsideContents.svelte:57
 msgid "Statistics"
 msgstr "통계"
 
 #: frontend/src/reports/tree_reports/index.ts:38
-#: frontend/src/sidebar/AsideContents.svelte:27
+#: frontend/src/sidebar/AsideContents.svelte:30
 msgid "Income Statement"
 msgstr "손익계산서"
 
 #: frontend/src/reports/tree_reports/index.ts:49
-#: frontend/src/sidebar/AsideContents.svelte:28
+#: frontend/src/sidebar/AsideContents.svelte:31
 msgid "Balance Sheet"
 msgstr "재무상태표"
 
 #: frontend/src/reports/tree_reports/index.ts:63
-#: frontend/src/sidebar/AsideContents.svelte:29
+#: frontend/src/sidebar/AsideContents.svelte:32
 msgid "Trial Balance"
 msgstr "시산표"
 
-#: frontend/src/sidebar/AccountSelector.svelte:22
+#: frontend/src/sidebar/AccountSelector.svelte:24
 msgid "Go to account"
 msgstr "계정이동"
 
-#: frontend/src/sidebar/AsideContents.svelte:61
+#: frontend/src/sidebar/AsideContents.svelte:64
 msgid "Add Journal Entry"
 msgstr "거래기록추가"
 
-#: frontend/src/sidebar/AsideContents.svelte:76 src/fava/templates/help.html:3
-msgid "Help"
-msgstr "도움말"
+#: frontend/src/sidebar/AsideContents.svelte:85
+msgid "Show keyboard shortcuts"
+msgstr "키보드 단축키 표시"
 
-#: frontend/src/sidebar/FilterForm.svelte:87
+#: frontend/src/sidebar/FilterForm.svelte:41
 msgid "Time"
 msgstr "조회기간"
 
-#: frontend/src/sidebar/FilterForm.svelte:109
+#: frontend/src/sidebar/FilterForm.svelte:63
 msgid "Filter by tag, payee, …"
 msgstr "태그, 거래처 등으로 필터링…"
 
-#: frontend/src/stores/accounts.ts:113 src/fava/json_api.py:682
-#: src/fava/json_api.py:700
+#: frontend/src/stores/accounts.ts:113 src/fava/json_api.py:697
+#: src/fava/json_api.py:718
 msgid "Net Profit"
 msgstr "당기순이익"
 
-#: frontend/src/stores/chart.ts:28
+#: frontend/src/stores/chart.ts:26
 msgid "Treemap"
 msgstr "사각계층그래프"
 
-#: frontend/src/stores/chart.ts:29
+#: frontend/src/stores/chart.ts:27
 msgid "Sunburst"
 msgstr "원형계층그래프"
 
-#: frontend/src/stores/chart.ts:30
+#: frontend/src/stores/chart.ts:28
 msgid "Icicle"
 msgstr "수직계층그래프"
 
-#: frontend/src/stores/chart.ts:43
+#: frontend/src/stores/chart.ts:41
 msgid "Line chart"
 msgstr "꺾은선그래프"
 
-#: frontend/src/stores/chart.ts:44
+#: frontend/src/stores/chart.ts:42
 msgid "Area chart"
 msgstr "면적그래프"
 
-#: frontend/src/stores/chart.ts:57
+#: frontend/src/stores/chart.ts:55
 msgid "Stacked Bars"
 msgstr "누적막대그래프"
 
-#: frontend/src/stores/chart.ts:58
+#: frontend/src/stores/chart.ts:56
 msgid "Single Bars"
 msgstr "단일막대그래프"
 
@@ -645,8 +708,8 @@ msgid ""
 "Hold Shift while clicking to expand all children.\n"
 "Hold Ctrl or Cmd while clicking to expand one level."
 msgstr ""
-"Shift+클릭으로 모든 하위 항목 펼치기.\n"
-"Ctrl 또는 Cmd+클릭으로 한 단계 펼치기."
+"Shift 키를 누른 채 클릭하면 모든 하위 계정이 펼쳐집니다.\n"
+"Ctrl 또는 Cmd 키를 누른 채 클릭하면 한 단계만 펼쳐집니다."
 
 #: frontend/src/tree-table/AccountCellHeader.svelte:34
 msgid "Expand all accounts"
@@ -660,22 +723,18 @@ msgstr "모두펼치기"
 msgid "Other"
 msgstr "기타"
 
-#: src/fava/internal_api.py:171
+#: src/fava/internal_api.py:176
 msgid "Account Balance"
 msgstr "계정잔액"
 
-#: src/fava/internal_api.py:219
+#: src/fava/internal_api.py:228
 msgid "Net Worth"
 msgstr "순자산"
 
-#: src/fava/json_api.py:688
+#: src/fava/json_api.py:704
 msgid "Income"
 msgstr "수익"
 
-#: src/fava/json_api.py:694
+#: src/fava/json_api.py:711
 msgid "Expenses"
 msgstr "비용"
-
-#: src/fava/templates/help.html:8
-msgid "Help pages"
-msgstr "도움말페이지"

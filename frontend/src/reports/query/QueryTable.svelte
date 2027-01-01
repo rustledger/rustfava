@@ -5,7 +5,7 @@
 <script lang="ts">
   import { Amount, Position } from "../../entries/index.ts";
   import { day } from "../../format.ts";
-  import { urlForAccount } from "../../helpers.ts";
+  import { url_for_account } from "../../helpers.ts";
   import { is_empty } from "../../lib/objects.ts";
   import AccountIndicator from "../../sidebar/AccountIndicator.svelte";
   import { Sorter, UnsortedColumn } from "../../sort/index.ts";
@@ -24,18 +24,16 @@
 
   let { table, filter_empty }: Props = $props();
 
-  let filter_empty_column_index = $derived(
-    table.columns.findIndex((column) => column.name === filter_empty),
+  let filter_empty_column = $derived(
+    table.columns.find((column) => column.name === filter_empty),
   );
 
-  let filtered_rows = $derived(
-    filter_empty_column_index > -1
-      ? table.rows.filter((row) => {
-          const cell = row[filter_empty_column_index];
-          return !(cell instanceof Inventory && is_empty(cell.value));
-        })
-      : table.rows,
-  );
+  let filtered_rows = $derived.by(() => {
+    const column = filter_empty_column;
+    return column?.dtype === "Inventory"
+      ? table.rows.filter((row) => !is_empty(column.get(row).value))
+      : table.rows;
+  });
 
   let sorter = $state.raw(
     new Sorter<QueryCell[]>(new UnsortedColumn("<Dummy>"), "asc"),
@@ -70,7 +68,7 @@
           {:else if typeof value === "string"}
             <td>
               {#if $accounts_set.has(value)}
-                <a href={$urlForAccount(value)}>{value}</a>
+                <a href={$url_for_account(value)}>{value}</a>
                 <AccountIndicator account={value} small />
               {:else if value.length === 32 && /[a-z0-9]/.test(value)}
                 <a href={`#context-${value}`}>{value}</a>
@@ -103,9 +101,9 @@
           {:else if value instanceof Inventory}
             <td class="num">
               {#each Object.entries(value.value) as [currency, number] (currency)}
-                <span title={$currency_name(currency)}
-                  >{$ctx.amount(number, currency)}</span
-                >
+                <span title={$currency_name(currency)}>
+                  {$ctx.amount(number, currency)}
+                </span>
                 <br />
               {/each}
             </td>

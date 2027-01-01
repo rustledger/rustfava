@@ -1,31 +1,29 @@
-# rustfava's features
-
-This is an overview of some of the more advanced features that rustfava has to
-offer.
+This is an overview of some of the features that rustfava has to offer.
 
 ## Editor
 
-The [editor](../editor) provides a convenient way to edit the source file. If
-you want to use a file different from the main file to be opened by default, use
-the [`default-file`](./options#default-file) option. If you have
-[`insert-entry`](./options#insert-entry) options set, the cursor will by default
-jump to the (date-wise) latest one in the opened file.
+The [Editor](../editor) allows you to edit the source file(s). If you want to
+use a file different from the main file to be opened by default, use the
+`default-file` option. If you have `insert-entry` options set, the cursor will
+by default jump to the (date-wise) latest one in the opened file.
 
 The editor supports auto-completion for various entities, e.g., account names,
 payees, and tags. Trailing whitespace is highlighted in red. The Tab key in the
 editor can be used for indentation - to escape this keyboard trap, press Escape
 and then Tab directly after it.
 
-## Queries
+## Query
 
 On the [Query](../query/) report you can execute queries using the Beancount
 Query Language (BQL). Rustfava uses rustledger's built-in query engine. For an
 explanation of how BQL queries work, see the
 [Beancount Query Language Reference](http://furius.ca/beancount/doc/query).
 
-Rustfava displays charts for BQL queries - if they have exactly two columns like
-the following example with the first being a date or string and the second an
-inventory, then a line chart or treemap chart is shown on the query page.
+Rustfava displays charts for BQL queries - if they have exactly two columns like the
+following example with the first being a date or string and the second an
+inventory, then a line chart or treemap chart is shown on the query page. Years
+and quarters, like given by `year` or `quarter(date)`, are treated as dates. For
+monthly charts, use `yearmonth(date)`.
 
 ```
 SELECT
@@ -33,7 +31,7 @@ SELECT
     SUM(COST(position)) AS balance
 WHERE
     account ~ 'Expenses'
-GROUP BY payee, account
+GROUP BY payee
 ```
 
 An inventory column (e.g. `SUM(position)`) shows the summed **units** held per
@@ -46,9 +44,9 @@ work with cost basis or market value instead, wrap the position in the
 SELECT account, COST(SUM(position)), VALUE(SUM(position)) GROUP BY account
 ```
 
-Rustfava supports downloading the result of these queries in various file
-formats. By default, only exporting to `csv` is supported. For support of `xlsx`
-and `ods`, install rustfava with the `excel` feature:
+Rustfava supports downloading the result of these queries in various file formats.
+By default, only exporting to `csv` is supported. For support of `xlsx` and
+`ods`, install rustfava with the `excel` feature:
 
 ```
 uv pip install rustfava[excel]
@@ -59,15 +57,15 @@ uv pip install rustfava[excel]
 By clicking the `+` button or using the `n` keyboard shortcut you can open a
 form to insert a transaction to your Beancount file. The position that
 transactions are inserted at can be specified in a flexible way using the
-[`insert-entry`](./options#insert-entry) option. If you want to set a bookmark
-to this form, adding `#add-transaction` to any URL in rustfava will open it on
-load. Tags and links can be added in the form by adding them (separated by
-spaces) to the narration field, e.g., `narration #tag ^somelink`.
+`insert-entry` option. If you want to set a bookmark to this form, adding
+`#add-transaction` to any URL in rustfava will open it on load. Tags and links can
+be added in the form by adding them (separated by spaces) to the end of the
+narration field, e.g., `narration #tag ^somelink`.
 
 ## Up-to-date indicators
 
-Rustfava offers colored indicators that can help you keep your accounts
-up-to-date. They are shown next to accounts that have the metadata
+Rustfava offers colored indicators that can help you keep your accounts up-to-date.
+They are shown next to accounts that have the metadata
 `fava-uptodate-indication: TRUE` set on their Open directive. The colors have
 the following meaning:
 
@@ -81,7 +79,7 @@ while, as configured by the `uptodate-indicator-grey-lookback-days` option.
 ## Displaying only relevant accounts
 
 To help display only the most relevant subset of accounts when managing a large
-number or a deep hierarchy of accounts, Rustfava offers the following options:
+number or a deep hierarchy of accounts, rustfava offers the following options:
 
 - `show-closed-accounts`
 - `show-accounts-with-zero-balance`
@@ -90,8 +88,8 @@ number or a deep hierarchy of accounts, Rustfava offers the following options:
 
 ## Opening an external editor
 
-Rustfava can open up your source file in your favorite editor directly from the
-web interface using the `use-external-editor` configuration variable through the
+Rustfava can open up your source file in your favorite editor directly from the web
+interface using the `use-external-editor` configuration variable through the
 `beancount://` URL handler. See the
 [Beancount urlscheme](https://github.com/aumayr/beancount_urlscheme) project for
 pre-configured URL handlers for macOS and Cygwin.
@@ -103,11 +101,11 @@ Beancount file name on the top left to switch between the files.
 
 ## Custom links in the sidebar
 
-If you regularly use certain views in rustfava with different filters, you can
-put links to them in the sidebar. Custom links can be put in the Beancount file,
+If you regularly use certain views in rustfava with different filters, you can put
+links to them in the sidebar. Custom links can be put in the Beancount file,
 utilizing the `custom` directive:
 
-```
+```beancount
 2016-05-04 custom "fava-sidebar-link" "Income 2014" "../income_statement?time=2014"
 ```
 
@@ -116,21 +114,25 @@ link, followed by the title to display in the sidebar (`"Income 2014"` in this
 example), and finally the URL to link to. The URL can be relative, like in the
 example above, or absolute, even linking to an external site.
 
-Two frequently used custom links are for showing all Documents and all Notes
-found in the journal:
-
-- For all Documents: `/<slug>/journal/?show=document`
-- For all Notes: `/<slug>/journal/?show=note`
-
 There is a special URL handler `/jump` which can be used to jump to the current
 page with given URL parameters. For example, `/jump?time=month` will show the
 current page but change the time filter to the current month.
 
+Similarly, the `/toggle` URL handler can be used to toggle filters on the
+current page. For example, `/toggle?time=month` will set the time filter to the
+current month or clear it if it is already set to `month`. For the advanced
+filter, `/toggle?filter=-%23tag` will add `-#tag` to the current filter
+(combining both with AND) or remove it if it is already part of it:
+
+```beancount
+2016-05-04 custom "fava-sidebar-link" "Toggle -#tag" "/toggle?filter=-%23tag"
+```
+
 ## Language
 
-You can change the language of the interface by specifying the
-[`language`](./options#language) option. If no option is specified, rustfava
-tries to guess the language from your browser settings.
+You can change the language of the interface by specifying the `language`
+option. If no option is specified, rustfava tries to guess the language from your
+browser settings.
 
 ## Documents upload
 
@@ -160,7 +162,7 @@ generate Document entries for them.
 When enabling the `tag_discovered_documents`-plugin, these Document entries will
 be tagged with `#discovered` and can be filtered in the Journal:
 
-```
+```beancount
 plugin "rustfava.plugins.tag_discovered_documents"
 ```
 
@@ -179,7 +181,7 @@ When enabling the `link_documents`-plugin, the Document entries created by
 Beancount (see above) will be tagged with `#linked`, linked to the corresponding
 transaction and can be filtered in the Journal:
 
-```
+```beancount
 plugin "rustfava.plugins.link_documents"
 ```
 

@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import date
 from datetime import timedelta
 from functools import cached_property
 from functools import lru_cache
-from itertools import islice
 from itertools import takewhile
 from pathlib import Path
+from threading import Lock
 from typing import TYPE_CHECKING
 
 from rustfava.beans.abc import Balance
+from rustfava.beans.abc import Commodity
+from rustfava.beans.abc import Event
 from rustfava.beans.abc import Price
 from rustfava.beans.abc import Transaction
 from rustfava.beans.account import account_tester
@@ -22,6 +23,7 @@ from rustfava.beans.funcs import hash_entry
 from rustfava.beans.helpers import slice_entry_dates
 from rustfava.beans.load import load_uncached
 from rustfava.beans.prices import RustfavaPriceMap
+from rustfava.beans.str import position_to_string
 from rustfava.core.accounts import AccountDict
 from rustfava.core.attributes import AttributesModule
 from rustfava.core.budgets import BudgetModule
@@ -42,8 +44,7 @@ from rustfava.core.misc import FavaMisc
 from rustfava.core.number import DecimalFormatModule
 from rustfava.core.query_shell import QueryShell
 from rustfava.core.tree import Tree
-from rustfava.core.watcher import Watcher
-from rustfava.core.watcher import WatchfilesWatcher
+from rustfava.core.watcher import choose_watcher_for_path
 from rustfava.helpers import RustfavaAPIError
 from rustfava.rustledger import is_encrypted_file
 from rustfava.util import listify
@@ -54,11 +55,9 @@ if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Mapping
     from collections.abc import Sequence
     from decimal import Decimal
-    from typing import Literal
 
     from rustfava.beans.abc import Directive
     from rustfava.beans.types import BeancountOptions
-    from rustfava.core.conversion import Conversion
     from rustfava.core.fava_options import RustfavaOptions
     from rustfava.core.group_entries import EntriesByType
     from rustfava.core.inventory import SimpleCounterInventory
@@ -103,14 +102,6 @@ class StatementMetadataInvalidError(RustfavaAPIError):
         )
 
 
-@dataclass(frozen=True)
-class JournalPage:
-    """A page of journal entries."""
-
-    entries: Sequence[tuple[int, Directive]]
-    total_pages: int
-
-
 class FilteredLedger:
     """Filtered Beancount ledger."""
 
@@ -118,7 +109,7 @@ class FilteredLedger:
         "__dict__",  # for the cached_property decorator
         "_date_first",
         "_date_last",
-        "_pages",
+        "account_journal",
         "date_range",
         "entries",
         "ledger",
@@ -144,14 +135,7 @@ class FilteredLedger:
         """
         self.ledger = ledger
         self.date_range: DateRange | None = None
-        self._pages: (
-            tuple[
-                int,
-                Literal["asc", "desc"],
-                list[Sequence[tuple[int, Directive]]],
-            ]
-            | None
-        ) = None
+        self.account_journal = lru_cache(maxsize=4)(self._account_journal)
 
         entries = ledger.all_entries
         if account:
@@ -196,9 +180,16 @@ class FilteredLedger:
         return entries
 
     @cached_property
-    def entries_without_prices(self) -> Sequence[Directive]:
-        """The filtered entries, without prices for journals."""
-        return [e for e in self.entries if not isinstance(e, Price)]
+    def journal_entries(self) -> Sequence[Directive]:
+        """The filtered entries that are shown in journals.
+
+        Commodity, Event, and Price entries are not shown in journals.
+        """
+        return [
+            e
+            for e in self.entries
+            if not isinstance(e, (Commodity, Event, Price))
+        ]
 
     @cached_property
     def root_tree(self) -> Tree:
@@ -209,8 +200,56 @@ class FilteredLedger:
     def root_tree_closed(self) -> Tree:
         """A root tree for the balance sheet."""
         tree = Tree(self.entries)
-        tree.cap(self.ledger.options, self.ledger.fava_options.unrealized)
+        tree.cap(self.ledger.options)
         return tree
+
+    @listify
+    def _account_journal(
+        self,
+        account_name: str,
+        conversion: str,
+        *,
+        with_children: bool,
+    ) -> Iterable[
+        tuple[Directive, SimpleCounterInventory, SimpleCounterInventory]
+    ]:
+        """Journal for an account (cached as `account_journal`).
+
+        Args:
+            account_name: An account name.
+            conversion: The conversion to use.
+            with_children: Whether to include postings of subaccounts of
+                           the account.
+
+        Yields:
+            Tuples of ``(entry, change, balance)``.
+        """
+        conv = conversion_from_str(conversion)
+        relevant_account = account_tester(
+            account_name, with_children=with_children
+        )
+
+        prices = self.ledger.prices
+        balance = CounterInventory()
+        for entry in self.journal_entries:
+            change = CounterInventory()
+            entry_is_relevant = False
+            postings = getattr(entry, "postings", None)
+            if postings is not None:
+                for posting in postings:
+                    if relevant_account(posting.account):
+                        entry_is_relevant = True
+                        balance.add_position(posting)
+                        change.add_position(posting)
+            elif any(relevant_account(a) for a in get_entry_accounts(entry)):
+                entry_is_relevant = True
+
+            if entry_is_relevant:
+                yield (
+                    entry,
+                    conv.apply(change, prices, entry.date),
+                    conv.apply(balance, prices, entry.date),
+                )
 
     def interval_ranges(self, interval: Interval) -> Sequence[DateRange]:
         """Yield date ranges corresponding to interval boundaries.
@@ -261,50 +300,12 @@ class FilteredLedger:
             return False
         return close_date < date_range.end if date_range else True
 
-    def paginate_journal(
-        self,
-        page: int,
-        per_page: int = 1000,
-        order: Literal["asc", "desc"] = "desc",
-    ) -> JournalPage | None:
-        """Get entries for a journal page with pagination info.
-
-        Args:
-            page: Page number (1-indexed).
-            order: Datewise order to sort in
-            per_page: Number of entries per page.
-
-        Returns:
-            A JournalPage, containing a list of entries as (global_index,
-            directive) tuples in reverse chronological order and the total
-            number of pages.
-        """
-        if (
-            self._pages is None
-            or self._pages[0] != per_page
-            or self._pages[1] != order
-        ):
-            pages: list[Sequence[tuple[int, Directive]]] = []
-            enumerated = list(enumerate(self.entries_without_prices))
-            entries = (
-                iter(enumerated) if order == "asc" else reversed(enumerated)
-            )
-            while batch := tuple(islice(entries, per_page)):
-                pages.append(batch)
-            if not pages:
-                pages.append([])
-            self._pages = (per_page, order, pages)
-        _per_pages, _order, pages = self._pages
-        total = len(pages)
-        if page > total:
-            return None
-        return JournalPage(pages[page - 1], total)
-
 
 class RustfavaLedger:
     """Interface for a Beancount ledger."""
 
     __slots__ = (
+        "_changed_lock",
         "_is_encrypted",
         "accounts",
         "accounts",
@@ -410,7 +411,11 @@ class RustfavaLedger:
         self.misc = FavaMisc(self)
         self.query_shell = QueryShell(self)
 
-        self.watcher = WatchfilesWatcher() if not poll_watcher else Watcher()
+        self._changed_lock = Lock()
+        self.watcher = choose_watcher_for_path(
+            Path(path),
+            force_polling=poll_watcher,
+        )
 
         self.load_file()
 
@@ -528,10 +533,13 @@ class RustfavaLedger:
         # We can't reload an encrypted file, so act like it never changes.
         if self._is_encrypted:  # pragma: no cover
             return False
-        changed = self.watcher.check()
-        if changed:
-            self.load_file()
-        return changed
+        # Serialise concurrent requests so that none reads a half-reloaded
+        # ledger while another one is reloading it.
+        with self._changed_lock:
+            changed = self.watcher.check()
+            if changed:
+                self.load_file()
+            return changed
 
     def interval_balances(
         self,
@@ -553,10 +561,9 @@ class RustfavaLedger:
         Returns:
             A pair of a list of Tree instances and the intervals.
         """
+        is_child_account = account_tester(account_name, with_children=True)
         min_accounts = [
-            account
-            for account in self.accounts
-            if account.startswith(account_name)
+            account for account in self.accounts if is_child_account(account)
         ]
 
         interval_ranges = list(reversed(filtered.interval_ranges(interval)))
@@ -573,57 +580,6 @@ class RustfavaLedger:
         ]
 
         return interval_balances, interval_ranges
-
-    @listify
-    def account_journal(
-        self,
-        filtered: FilteredLedger,
-        account_name: str,
-        conversion: str | Conversion,
-        *,
-        with_children: bool,
-    ) -> Iterable[
-        tuple[int, Directive, SimpleCounterInventory, SimpleCounterInventory]
-    ]:
-        """Journal for an account.
-
-        Args:
-            filtered: The currently filtered ledger.
-            account_name: An account name.
-            conversion: The conversion to use.
-            with_children: Whether to include postings of subaccounts of
-                           the account.
-
-        Yields:
-            Tuples of ``(index, entry, change, balance)``.
-        """
-        conv = conversion_from_str(conversion)
-        relevant_account = account_tester(
-            account_name, with_children=with_children
-        )
-
-        prices = self.prices
-        balance = CounterInventory()
-        for index, entry in enumerate(filtered.entries_without_prices):
-            change = CounterInventory()
-            entry_is_relevant = False
-            postings = getattr(entry, "postings", None)
-            if postings is not None:
-                for posting in postings:
-                    if relevant_account(posting.account):
-                        entry_is_relevant = True
-                        balance.add_position(posting)
-                        change.add_position(posting)
-            elif any(relevant_account(a) for a in get_entry_accounts(entry)):
-                entry_is_relevant = True
-
-            if entry_is_relevant:
-                yield (
-                    index,
-                    entry,
-                    conv.apply(change, prices, entry.date),
-                    conv.apply(balance, prices, entry.date),
-                )
 
     def _get_entry(self, entry_hash: str) -> Directive:
         """Find the one entry with this hash.
@@ -693,12 +649,12 @@ class RustfavaLedger:
         for entry_ in takewhile(lambda e: e is not entry, self.all_entries):
             if isinstance(entry_, Transaction):
                 for posting in entry_.postings:
-                    balance = balances.get(posting.account, None)
+                    balance = balances.get(posting.account)
                     if balance is not None:
                         balance.add_position(posting)
 
         def visualise(inv: CounterInventory) -> Sequence[str]:
-            return inv.to_strings()
+            return [position_to_string(pos) for pos in inv.positions()]
 
         before = {acc: visualise(inv) for acc, inv in balances.items()}
 
@@ -741,10 +697,19 @@ class RustfavaLedger:
         """
         entry = self.get_entry(entry_hash)
         value = entry.meta.get(metadata_key, None)
+        accounts = set(get_entry_accounts(entry))
+        if not isinstance(value, str):
+            for posting in getattr(entry, "postings", []):
+                if posting.meta is None:
+                    continue
+                posting_value = posting.meta.get(metadata_key, None)
+                if isinstance(posting_value, str):
+                    value = posting_value
+                    accounts = {posting.account}
+                    break
         if not isinstance(value, str):
             raise StatementMetadataInvalidError(metadata_key)
 
-        accounts = set(get_entry_accounts(entry))
         filename, _ = get_position(entry)
         full_path = (Path(filename).parent / value).resolve()
         for document in self.all_entries_by_type.Document:

@@ -21,7 +21,7 @@ export const get_direction = (o: SortOrder): SortDirection =>
 
 const collator = Intl.Collator();
 /** A compare function for strings using the default browser locale. */
-const compare_strings = collator.compare.bind(collator);
+export const compare_strings = collator.compare.bind(collator);
 
 /**
  * A column that can be used for sorting in some data.
@@ -48,14 +48,14 @@ export class Sorter<T = unknown> {
   }
 
   /** Get a new sorter by switching to a possibly different column. */
-  switchColumn(column: SortColumn<T>): Sorter<T> {
+  switch_column(column: SortColumn<T>): Sorter<T> {
     if (column === this.column) {
       return new Sorter(column, this.order === "asc" ? "desc" : "asc");
     }
     return new Sorter(column, "asc");
   }
 
-  /** Sort the data. */
+  /** Sort the data (returning a sorted copy). */
   sort(data: readonly T[]): readonly T[] {
     return this.column.sort(data, get_direction(this.order));
   }
@@ -158,7 +158,7 @@ function compare_numbers(a: string, b: string): number {
  * @param order - The sort order.
  * @param type - The type of the value that should be sorted by.
  */
-export function sortElements<T extends Element>(
+export function sort_elements<T extends Element>(
   parent: Element,
   elements: T[],
   selector: (e: T) => Element | null,

@@ -10,7 +10,8 @@ import {
   constant,
   constants,
   date,
-  defaultValue,
+  decimal,
+  default_value,
   number,
   object,
   optional,
@@ -52,7 +53,7 @@ const query_table_raw = object({
   rows: array(array(unknown)),
 });
 
-const optional_number_record = optional(record(number));
+const optional_number_record = optional(record(decimal));
 
 export class Inventory {
   readonly value: Record<string, number>;
@@ -76,95 +77,129 @@ export type QueryCell =
   | string[]
   | string;
 
-class StringSortedQueryColumn<T> extends StringColumn<QueryCell[]> {
-  readonly dtype: QueryColumnType;
-  readonly index: number;
+class StringSortedQueryColumn<
+  D extends QueryColumnType,
+  T,
+> extends StringColumn<QueryCell[]> {
+  readonly dtype: D;
   readonly validator: Validator<T>;
+  readonly get: (row: readonly QueryCell[]) => T;
 
   constructor(
-    type: QueryType,
+    dtype: D,
+    name: string,
     index: number,
     validator: Validator<T>,
     str_value_for_sorting: (v: T) => string,
   ) {
-    super(type.name, (row) => str_value_for_sorting(row[index] as T));
-    this.index = index;
+    const get = (row: readonly QueryCell[]) => row[index] as T;
+    super(name, (row) => str_value_for_sorting(get(row)));
+    this.dtype = dtype;
     this.validator = validator;
-    this.dtype = type.dtype;
+    this.get = get;
   }
 }
 
-class NumberSortedQueryColumn<T> extends NumberColumn<QueryCell[]> {
-  readonly dtype: QueryColumnType;
-  readonly index: number;
+class NumberSortedQueryColumn<
+  D extends QueryColumnType,
+  T,
+> extends NumberColumn<QueryCell[]> {
+  readonly dtype: D;
   readonly validator: Validator<T>;
+  readonly get: (row: readonly QueryCell[]) => T;
 
   constructor(
-    type: QueryType,
+    dtype: D,
+    name: string,
     index: number,
     validator: Validator<T>,
     num_value_for_sorting: (v: T) => number,
   ) {
-    super(type.name, (row) => num_value_for_sorting(row[index] as T));
-    this.index = index;
+    const get = (row: readonly QueryCell[]) => row[index] as T;
+    super(name, (row) => num_value_for_sorting(get(row)));
+    this.dtype = dtype;
     this.validator = validator;
-    this.dtype = type.dtype;
+    this.get = get;
   }
 }
 
-function get_query_column(type: QueryType, index: number) {
-  switch (type.dtype) {
+function get_query_column({ dtype, name }: QueryType, index: number) {
+  switch (dtype) {
     case "bool":
-      return new StringSortedQueryColumn(type, index, boolean, (v) =>
-        v.toString(),
+      return new StringSortedQueryColumn(
+        dtype,
+        name,
+        index,
+        optional(boolean),
+        (v) => v?.toString() ?? "",
       );
     case "date":
-      return new NumberSortedQueryColumn(type, index, optional(date), (v) =>
-        v == null ? 0 : +v,
+      return new NumberSortedQueryColumn(
+        dtype,
+        name,
+        index,
+        optional(date),
+        (v) => (v == null ? 0 : +v),
       );
     case "int":
-    case "Decimal":
       return new NumberSortedQueryColumn(
-        type,
+        dtype,
+        name,
         index,
         optional(number),
         (v) => v ?? 0,
       );
+    case "Decimal":
+      return new NumberSortedQueryColumn(
+        dtype,
+        name,
+        index,
+        optional(decimal),
+        (v) => v ?? 0,
+      );
     case "set":
-      return new StringSortedQueryColumn(type, index, array(string), (v) =>
-        v.join(","),
+      return new StringSortedQueryColumn(
+        dtype,
+        name,
+        index,
+        optional(array(string)),
+        (v) => v?.join(",") ?? "",
       );
     case "object":
     case "str":
       return new StringSortedQueryColumn(
-        type,
+        dtype,
+        name,
         index,
-        defaultValue(string, () => ""),
+        default_value(string, () => ""),
         (v) => v,
       );
     case "Amount":
       return new NumberSortedQueryColumn(
-        type,
+        dtype,
+        name,
         index,
-        Amount.validator,
-        (v) => v.number,
+        optional(Amount.validator),
+        (v) => v?.num ?? 0,
       );
     case "Inventory":
       return new NumberSortedQueryColumn(
-        type,
+        dtype,
+        name,
         index,
         Inventory.validator,
         (v) => sum(Object.values(v.value)),
       );
     case "Position":
       return new NumberSortedQueryColumn(
-        type,
+        dtype,
+        name,
         index,
-        Position.validator,
-        (v) => v.units.number,
+        optional(Position.validator),
+        (v) => v?.units.num ?? 0,
       );
     default:
-      return type.dtype;
+      return dtype;
   }
 }
 
@@ -178,7 +213,7 @@ export interface QueryResultTable {
 }
 
 /** The parsed and validated result for a query text result. */
-export interface QueryResultText {
+interface QueryResultText {
   readonly t: "string";
   readonly contents: string;
 }

@@ -11,11 +11,16 @@ import {
   optional_string,
   PrimitiveValidationError,
   record,
+  result_validator,
   string,
   tagged_union,
   tuple,
   ValidationError,
 } from "../src/lib/validation.ts";
+import {
+  Inventory,
+  query_validator,
+} from "../src/reports/query/query_table.ts";
 
 test("validate boolean", () => {
   equal(boolean(true).unwrap(), true);
@@ -72,6 +77,9 @@ test("validate date", () => {
   equal(+date("2012-12-12").unwrap(), +d);
   deepEqual(date(d).unwrap(), d);
   ok(date("2-40").is_err);
+  ok(date("2022-02-30").is_err);
+  ok(date("2024-13-01").is_err);
+  ok(date("2024-02-29").is_ok);
   ok(date("").is_err);
   ok(date("2012-12-40").is_err);
   ok(date("2012-12-20T20:00").is_err);
@@ -127,4 +135,38 @@ test("validate object", () => {
   deepEqual(val({ str: "str", num: 1 }).unwrap(), { str: "str", num: 1 });
   ok(val({ str: 1 }).is_err);
   ok(val(1).is_err);
+});
+
+test("validate query result with null values", () => {
+  const dtypes = [
+    "bool",
+    "date",
+    "int",
+    "set",
+    "Amount",
+    "Decimal",
+    "Inventory",
+    "Position",
+  ];
+  const res = query_validator({
+    t: "table",
+    types: dtypes.map((dtype) => ({ dtype, name: dtype })),
+    rows: [dtypes.map(() => null)],
+  });
+  ok(res.is_ok);
+  const table = res.unwrap();
+  ok(table.t === "table");
+  deepEqual(table.rows, [
+    [null, null, null, null, null, null, new Inventory({}), null],
+  ]);
+});
+
+test("validate result", () => {
+  const validator = result_validator(number, string);
+  equal(validator({ value: 1 }).unwrap().unwrap(), 1);
+  equal(validator({ error: "msg" }).unwrap().unwrap_err(), "msg");
+  ok(validator({ value: "1" }).is_err);
+  ok(validator({ error: 1 }).is_err);
+  ok(validator({}).is_err);
+  ok(validator(null).is_err);
 });

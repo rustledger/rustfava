@@ -1,38 +1,58 @@
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 from decimal import Decimal
+from typing import cast
 from typing import TYPE_CHECKING
 
+import msgspec
 import pytest
 from beancount.core.position import CostSpec
 
+from rustfava._structs import Balance
+from rustfava._structs import Note
+from rustfava._structs import Posting
+from rustfava._structs import Transaction
+from rustfava.beans import abc
 from rustfava.beans import create
 from rustfava.beans.funcs import hash_entry
 from rustfava.beans.helpers import replace
 from rustfava.beans.str import to_string
 from rustfava.core.charts import dumps
 from rustfava.core.charts import loads
-from rustfava.helpers import RustfavaAPIError
+from rustfava.serialisation import _deserialise_posting
+from rustfava.serialisation import _serialise_posting
 from rustfava.serialisation import deserialise
-from rustfava.serialisation import deserialise_posting
 from rustfava.serialisation import InvalidAmountError
 from rustfava.serialisation import serialise
 
 if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Sequence
-    from typing import Any
 
     from rustfava.beans.abc import Directive
     from rustfava.beans.abc import Meta
 
+    from .conftest import GetRustfavaLedger
     from .conftest import SnapshotFunc
+
+
+def _entry(json_entry: object) -> Balance | Note | Transaction:
+    """Decode a JSON entry the way the JSON API does, for testing."""
+    return msgspec.convert(
+        json_entry,
+        type=Balance | Note | Transaction,
+    )
+
+
+def _posting(json_posting: object) -> Posting:
+    """Decode a JSON posting the way the JSON API does, for testing."""
+    return msgspec.convert(json_posting, type=Posting)
 
 
 def test_serialise_txn() -> None:
     txn = create.transaction(
         {},
-        datetime.date(2017, 12, 12),
+        dt.date(2017, 12, 12),
         "*",
         "Test3",
         "asdfasd",
@@ -49,7 +69,7 @@ def test_serialise_txn() -> None:
         "date": "2017-12-12",
         "entry_hash": entry_hash,
         "flag": "*",
-        "meta": {},
+        "meta": [],
         "narration": "asdfasd",
         "tags": ["tag"],
         "links": ["link"],
@@ -76,6 +96,132 @@ def test_serialise_txn() -> None:
     assert serialised == json_txn
 
 
+def test_serialise_txn_missing_tolerances(get_ledger: GetRustfavaLedger) -> None:
+    """Non-str keys in beancount's inferred-tolerance metadata are dropped."""
+    # The errors ledger contains a transaction with a currency-less posting,
+    # for which Beancount stores the MISSING sentinel as a key of
+    # meta.__tolerances__.
+    ledger = get_ledger("errors")
+    txn = next(
+        txn
+        for txn in ledger.all_entries_by_type.Transaction
+        if MISSING
+        in (cast("dict[object, object]", txn.meta.get("__tolerances__", {})))
+    )
+
+    json_txn = loads(dumps(serialise(txn)))
+    assert isinstance(json_txn, dict)
+    assert dict(json_txn["meta"])["__tolerances__"] == {"USD": "0.005"}
+
+
+def test_serialise_meta_plugin_values() -> None:
+    """Metadata values unknown to msgspec are stringified."""
+
+    class PluginValue:
+        def __str__(self) -> str:
+            return "plugin value"
+
+    note = create.note(
+        {"filename": "<string>", "lineno": 0, "value": PluginValue()},  # type: ignore[dict-item]  # ty: ignore[invalid-argument-type]
+        dt.date(2022, 12, 12),
+        "Assets:Cash",
+        "comment",
+    )
+    json_note = loads(dumps(serialise(note)))
+    assert isinstance(json_note, dict)
+    assert json_note["meta"] == [
+        ["filename", "<string>"],
+        ["lineno", 0],
+        ["value", "plugin value"],
+    ]
+
+
+def test_meta_typed_values_roundtrip() -> None:
+    """Metadata values roundtrip through JSON keeping their types."""
+    number = Decimal("0.1234567891011121314151617")
+    amt = create.amount("10.10 USD")
+    txn = create.transaction(
+        {
+            "number-value": number,
+            "amount-value": amt,
+            "date-value": dt.date(2022, 12, 12),
+            "datetime-value": dt.datetime(2022, 12, 12, 10, 30, tzinfo=dt.UTC),
+            "number-string": "10.00",
+            "date-string": "2022-12-12",
+            "none-value": None,
+            "lineno": 42,
+        },
+        dt.date(2017, 12, 12),
+        "*",
+        "Test3",
+        "asdfasd",
+        frozenset(),
+        frozenset(),
+        [
+            create.posting(
+                "Assets:ETrade:Cash",
+                "100 USD",
+                meta={
+                    "posting-number": number,
+                    "posting-amount": amt,
+                    "lineno": 1,
+                },
+            ),
+        ],
+    )
+
+    json_txn = loads(dumps(serialise(txn)))
+    assert isinstance(json_txn, dict)
+    # Metadata is serialised as key-value pairs to keep its order.
+    assert json_txn["meta"] == [
+        [
+            "number-value",
+            {"t": "Decimal", "value": "0.1234567891011121314151617"},
+        ],
+        [
+            "amount-value",
+            {"t": "Amount", "number": "10.10", "currency": "USD"},
+        ],
+        ["date-value", {"t": "date", "value": "2022-12-12"}],
+        ["datetime-value", "2022-12-12T10:30:00Z"],
+        ["number-string", "10.00"],
+        ["date-string", "2022-12-12"],
+        ["none-value", None],
+        ["lineno", 42],
+    ]
+    assert json_txn["postings"][0]["meta"] == [
+        [
+            "posting-number",
+            {"t": "Decimal", "value": "0.1234567891011121314151617"},
+        ],
+        [
+            "posting-amount",
+            {"t": "Amount", "number": "10.10", "currency": "USD"},
+        ],
+        ["lineno", 1],
+    ]
+
+    roundtripped = deserialise(_entry(json_txn))
+    assert isinstance(roundtripped, abc.Transaction)
+    assert roundtripped.meta["number-value"] == number
+    assert isinstance(roundtripped.meta["number-value"], Decimal)
+    assert roundtripped.meta["amount-value"] == amt
+    assert roundtripped.meta["date-value"] == dt.date(2022, 12, 12)
+    assert roundtripped.meta["datetime-value"] == "2022-12-12T10:30:00Z"
+    assert roundtripped.meta["number-string"] == "10.00"
+    assert roundtripped.meta["date-string"] == "2022-12-12"
+    assert roundtripped.meta["none-value"] is None
+    assert roundtripped.meta["lineno"] == 42
+    assert isinstance(roundtripped.meta["lineno"], int)
+    posting_meta = roundtripped.postings[0].meta
+    assert posting_meta is not None
+    assert posting_meta["posting-number"] == number
+    assert isinstance(posting_meta["posting-number"], Decimal)
+    assert posting_meta["posting-amount"] == amt
+    assert posting_meta["lineno"] == 1
+    assert isinstance(posting_meta["lineno"], int)
+
+
 def test_serialise_entry_types(
     snapshot: SnapshotFunc,
     load_doc_entries: Sequence[Directive],
@@ -99,7 +245,7 @@ def test_serialise_entry_types(
 
     2018-12-15 commodity USD
     2018-12-16 price USD 1 EUR
-    2012-12-12 custom "string" 1 EUR FALSE
+    2012-12-12 custom "string" 1 EUR FALSE Assets:Cash 2012-12-12 10.00
 
     2019-12-12 query "query name" "journal"
     """
@@ -142,16 +288,16 @@ def test_serialise_posting(
     pos = create.posting(
         "Assets",
         amount,
-        cost,  # type: ignore[arg-type]
+        cost,  # type: ignore[arg-type]  # ty:ignore[invalid-argument-type]
         price,
         flag=None,
         meta=meta,
     )
-    json: dict[str, Any] = {"account": "Assets", "amount": amount_string}
+    json: dict[str, object] = {"account": "Assets", "amount": amount_string}
     if meta:
-        json["meta"] = meta
-    assert loads(dumps(serialise(pos))) == json
-    assert deserialise_posting(json) == pos
+        json["meta"] = [list(item) for item in meta.items()]
+    assert loads(dumps(_serialise_posting(pos))) == json
+    assert _deserialise_posting(_posting(json)) == pos
 
 
 @pytest.mark.parametrize(
@@ -180,15 +326,20 @@ def test_deserialise_posting(
     pos = create.posting(
         "Assets",
         amount,
-        cost,  # type: ignore[arg-type]
+        cost,  # type: ignore[arg-type]  # ty:ignore[invalid-argument-type]
         price,
         flag=None,
         meta=meta,
     )
-    json: dict[str, Any] = {"account": "Assets", "amount": amount_string}
+    json: dict[str, object] = {"account": "Assets", "amount": amount_string}
     if meta is not None:
-        json["meta"] = meta
-    assert deserialise_posting(json) == pos
+        json["meta"] = list(meta.items())
+    assert _deserialise_posting(_posting(json)) == pos
+
+
+def test_deserialise_posting_flag() -> None:
+    json = {"account": "Assets", "amount": "10 USD", "flag": "!"}
+    assert _deserialise_posting(_posting(json)).flag == "!"
 
 
 def test_deserialise_posting_invalid_amount() -> None:
@@ -196,24 +347,30 @@ def test_deserialise_posting_invalid_amount() -> None:
     # raise a parse error like Python beancount) — caught by the bare-number
     # guard in deserialise_posting.
     with pytest.raises(InvalidAmountError):
-        deserialise_posting({"account": "Assets", "amount": "10 ////"})
+        _deserialise_posting(
+            _posting({"account": "Assets", "amount": "10 ////"})
+        )
     # A genuine parse error — caught directly from the load errors.
     with pytest.raises(InvalidAmountError):
-        deserialise_posting({"account": "Assets", "amount": "abc"})
+        _deserialise_posting(_posting({"account": "Assets", "amount": "abc"}))
 
 
 def test_deserialise_posting_and_format(snapshot: SnapshotFunc) -> None:
     txn = create.transaction(
         {},
-        datetime.date(2017, 12, 12),
+        dt.date(2017, 12, 12),
         "*",
         "Test3",
         "asdfasd",
         frozenset(["tag"]),
         frozenset(["link"]),
         [
-            deserialise_posting({"account": "Assets", "amount": "10"}),
-            deserialise_posting({"account": "Assets", "amount": "10 EUR @"}),
+            _deserialise_posting(
+                _posting({"account": "Assets", "amount": "10"})
+            ),
+            _deserialise_posting(
+                _posting({"account": "Assets", "amount": "10 EUR @"})
+            ),
         ],
     )
     snapshot(to_string(txn))
@@ -222,19 +379,19 @@ def test_deserialise_posting_and_format(snapshot: SnapshotFunc) -> None:
 def test_serialise_balance() -> None:
     bal = create.balance(
         meta={},
-        date=datetime.date(2019, 9, 17),
+        date=dt.date(2019, 9, 17),
         account="Assets:ETrade:Cash",
         amount=create.amount("0.1234567891011121314151617 CHF"),
     )
 
     entry_hash = hash_entry(bal)
 
-    json = {
+    json: dict[str, object] = {
         "date": "2019-09-17",
         "amount": {"currency": "CHF", "number": "0.1234567891011121314151617"},
         "diff_amount": None,
         "entry_hash": entry_hash,
-        "meta": {},
+        "meta": [],
         "tolerance": None,
         "account": "Assets:ETrade:Cash",
         "t": "Balance",
@@ -258,13 +415,13 @@ def test_deserialise() -> None:
         "narration": "asdfasd",
         "tags": ["tag"],
         "links": ["link"],
-        "meta": {},
+        "meta": [],
         "postings": postings,
     }
 
     txn = create.transaction(
         {},
-        datetime.date(2017, 12, 12),
+        dt.date(2017, 12, 12),
         "*",
         "Test3",
         "asdfasd",
@@ -278,13 +435,13 @@ def test_deserialise() -> None:
             ),
         ],
     )
-    assert deserialise(json_txn) == txn
+    assert deserialise(_entry(json_txn)) == txn
 
-    with pytest.raises(RustfavaAPIError):
-        deserialise({})
+    with pytest.raises(msgspec.ValidationError):
+        _entry({})
 
-    with pytest.raises(RustfavaAPIError):
-        deserialise({"t": "NoEntry"})
+    with pytest.raises(msgspec.ValidationError):
+        _entry({"t": "NoEntry"})
 
 
 def test_deserialise_balance() -> None:
@@ -293,15 +450,15 @@ def test_deserialise_balance() -> None:
         "date": "2017-12-12",
         "account": "Assets:ETrade:Cash",
         "amount": {"number": "100", "currency": "USD"},
-        "meta": {},
+        "meta": [],
     }
     bal = create.balance(
         meta={},
-        date=datetime.date(2017, 12, 12),
+        date=dt.date(2017, 12, 12),
         account="Assets:ETrade:Cash",
         amount="100 USD",
     )
-    assert deserialise(json_bal) == bal
+    assert deserialise(_entry(json_bal)) == bal
 
 
 def test_deserialise_note() -> None:
@@ -310,22 +467,22 @@ def test_deserialise_note() -> None:
         "date": "2017-12-12",
         "account": "Assets:ETrade:Cash",
         "comment": 'This is some comment or note""',
-        "meta": {},
+        "meta": [],
     }
     note = create.note(
         meta={},
-        date=datetime.date(2017, 12, 12),
+        date=dt.date(2017, 12, 12),
         account="Assets:ETrade:Cash",
         comment="This is some comment or note",
     )
-    assert deserialise(json_note) == note
+    assert deserialise(_entry(json_note)) == note
 
 
 def test_deserialise_unknown() -> None:
     json_custom = {
         "t": "Custom",
         "date": "2017-12-12",
-        "meta": {},
+        "meta": [],
     }
-    with pytest.raises(RustfavaAPIError):
-        deserialise(json_custom)
+    with pytest.raises(msgspec.ValidationError):
+        _entry(json_custom)

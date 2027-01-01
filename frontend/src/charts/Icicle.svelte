@@ -1,16 +1,17 @@
 <script lang="ts">
   import { partition } from "d3-hierarchy";
 
-  import { formatPercentage } from "../format.ts";
-  import { urlForAccount } from "../helpers.ts";
+  import { url_for_account } from "../helpers.ts";
   import { leaf } from "../lib/account.ts";
   import { ctx } from "../stores/format.ts";
-  import { sunburstScale } from "./helpers.ts";
-  import type {
-    AccountHierarchyDatum,
-    AccountHierarchyNode,
+  import { get_chart_tooltip } from "./context.ts";
+  import { sunburst_scale } from "./helpers.ts";
+  import {
+    type AccountHierarchyDatum,
+    type AccountHierarchyNode,
+    balance_with_percentage,
   } from "./hierarchy.ts";
-  import { domHelpers, followingTooltip } from "./tooltip.ts";
+  import { domHelpers } from "./tooltip.ts";
 
   interface Props {
     data: AccountHierarchyNode;
@@ -21,40 +22,33 @@
 
   let { data, currency, width, height }: Props = $props();
 
+  const tooltip = get_chart_tooltip();
+
   let root = $derived(partition<AccountHierarchyDatum>()(data));
   let nodes = $derived(root.descendants().filter((d) => !d.data.dummy));
 
-  let current: string | null = $state(null);
-
-  function tooltipText(d: AccountHierarchyNode) {
-    const val = d.value ?? 0;
-    const rootValue = root.value ?? 1;
-
-    return [
-      domHelpers.t(
-        `${$ctx.amount(val, currency)} (${formatPercentage(val / rootValue)})`,
-      ),
-      domHelpers.em(d.data.account),
-    ];
-  }
+  let current = $state<string>();
 </script>
 
 <g
   {width}
   {height}
   onmouseleave={() => {
-    current = null;
+    current = undefined;
   }}
   role="img"
 >
   {#each nodes as d (d.data.account)}
-    {@const account = d.data.account}
+    {const account = $derived(d.data.account)}
     <g
-      {@attach followingTooltip(() => tooltipText(d))}
-      class:current={current != null ? current.startsWith(account) : false}
+      {@attach tooltip.following(() => [
+        balance_with_percentage($ctx, d, currency),
+        domHelpers.em(account),
+      ])}
+      class={{ current: current != null ? current.startsWith(account) : false }}
     >
       <a
-        href={$urlForAccount(account)}
+        href={$url_for_account(account)}
         aria-label={account}
         onmouseover={() => {
           current = account;
@@ -65,7 +59,7 @@
       >
         <rect
           fill-rule="evenodd"
-          fill={$sunburstScale(account)}
+          fill={$sunburst_scale(account)}
           width={width * (d.y1 - d.y0)}
           height={height * (d.x1 - d.x0)}
           role="img"
@@ -73,11 +67,11 @@
           y={height * d.x0}
         />
         <text
-          dy=".5em"
+          dy=".33em"
           text-anchor="middle"
           x={(width * (d.y1 + d.y0)) / 2}
           y={(height * (d.x1 + d.x0)) / 2}
-          visibility={height * (d.x1 - d.x0) > 14 ? "visible" : "hidden"}
+          display={height * (d.x1 - d.x0) > 17 ? undefined : "none"}
         >
           {leaf(account)}
         </text>
@@ -95,5 +89,9 @@
   g:focus-within > g.current,
   g:hover > g.current {
     opacity: 1;
+  }
+
+  text {
+    fill: var(--text-color-chart);
   }
 </style>

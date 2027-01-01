@@ -9,47 +9,53 @@ from __future__ import annotations
 import hashlib
 import logging
 import shutil
+from abc import ABC
 from abc import abstractmethod
-from dataclasses import dataclass
-from dataclasses import fields
 from functools import wraps
 from http import HTTPStatus
 from inspect import Parameter
 from inspect import signature
 from pathlib import Path
 from pprint import pformat
-from typing import Any
+from typing import Annotated
+from typing import Literal
 from typing import TYPE_CHECKING
+from typing import TypeVar
 
+import msgspec
 from flask import Blueprint
-from flask import get_template_attribute
 from flask import jsonify
 from flask import request
 from flask_babel import gettext
-from pydantic import ValidationError as PydanticValidationError
+from msgspec import Struct
+from msgspec.structs import astuple
 
-from rustfava.api_models import FormatSourceRequest
-from rustfava.api_models import SaveEntrySliceRequest
-from rustfava.api_models import SaveSourceRequest
+from rustfava import _structs  # noqa: TC001 - needed for msgspec
 from rustfava.beans.abc import Document
 from rustfava.beans.abc import Event
+from rustfava.beans.account import account_tester
 from rustfava.context import g
 from rustfava.core import EntryNotFoundForHashError
 from rustfava.core.conversion import UNITS
 from rustfava.core.documents import filepath_in_document_folder
 from rustfava.core.documents import is_document_or_import_file
+from rustfava.core.fava_options import All_OPTS
 from rustfava.core.file import GeneratedEntryError
 from rustfava.core.file import get_entry_slice
 from rustfava.core.filters import FilterError
 from rustfava.core.group_entries import group_entries_by_type
 from rustfava.core.ingest import filepath_in_primary_imports_folder
-from rustfava.core.misc import align
 from rustfava.helpers import RustfavaAPIError
 from rustfava.internal_api import ChartApi
 from rustfava.internal_api import get_errors
 from rustfava.internal_api import get_ledger_data
 from rustfava.serialisation import deserialise
 from rustfava.serialisation import serialise
+from rustfava.serialisation import serialise_journal_entry
+from rustfava.util.date import InvalidDateRangeError
+from rustfava.util.date_parser import adjacent_periods
+from rustfava.util.pagination import paginate
+from rustfava.util.parsing import ParseError
 
 if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Callable
@@ -59,9 +65,9 @@ if TYPE_CHECKING:  # pragma: no cover
     from decimal import Decimal
 
     from flask.wrappers import Response
-    from pydantic import BaseModel
+    from werkzeug.datastructures import FileStorage
 
-    from rustfava.beans.abc import Directive
+    from rustfava.core.file import SourceSlice
     from rustfava.core.ingest import FileImporters
     from rustfava.core.inventory import SimpleCounterInventory
     from rustfava.core.query import QueryResultTable
@@ -74,46 +80,45 @@ if TYPE_CHECKING:  # pragma: no cover
 json_api = Blueprint("json_api", __name__)
 log = logging.getLogger(__name__)
 
-
-class ValidationError(Exception):
-    """Validation of data failed."""
-
-
-class MissingParameterValidationError(ValidationError):
-    """Validation failed due to missing parameter."""
-
-    def __init__(self, param: str) -> None:
-        super().__init__(f"Parameter `{param}` is missing.")
+# Request fields that an empty or truncated value would make meaningless. The
+# names are resolved by msgspec from this module's namespace (see
+# ``_build_param_struct``), so they have to exist at runtime.
+NonEmptyStr = Annotated[str, msgspec.Meta(min_length=1)]
+Sha256Sum = Annotated[str, msgspec.Meta(min_length=64, max_length=64)]
 
 
-class IncorrectTypeValidationError(ValidationError):
-    """Validation failed due to incorrect type of parameter."""
+class ProblemDetails(Struct, frozen=True):
+    """Error response object structure (Problem Details, RFC 9457)."""
 
-    def __init__(self, param: str, expected: type) -> None:
-        super().__init__(
-            f"Parameter `{param}` of incorrect type - expected {expected}.",
-        )
-
-
-class InvalidJsonRequestError(ValidationError):
-    """Validation failed due to invalid JSON in body."""
-
-    def __init__(self) -> None:
-        super().__init__("Invalid JSON body.")
+    title: str
+    status: int
+    detail: str
 
 
-def json_err(msg: str, status: HTTPStatus) -> Response:
-    """Jsonify the error message."""
-    res = jsonify({"error": msg})
+class SuccessResponse(Struct, frozen=True):
+    """Response structure."""
+
+    data: object
+    mtime: str
+
+
+def json_err(error: Exception, status: HTTPStatus) -> Response:
+    """Jsonify the error as a RFC 9457 Problem Details object.
+
+    The name of the exception class is used as the title and the error
+    message as the detail.
+    """
+    res = jsonify(
+        ProblemDetails(type(error).__name__, status.value, str(error))
+    )
     res.status = status
+    res.content_type = "application/problem+json"
     return res
 
 
-def json_success(data: Any) -> Response:
+def json_success(data: object) -> Response:
     """Jsonify the response with caching headers."""
-    response = jsonify(
-        {"data": data, "mtime": str(g.ledger.mtime)},
-    )
+    response = jsonify(SuccessResponse(data, str(g.ledger.mtime)))
 
     # Add Cache-Control for GET requests (private cache, short TTL)
     if request.method == "GET":
@@ -135,7 +140,7 @@ def json_success(data: Any) -> Response:
     return response
 
 
-class FavaJSONAPIError(RustfavaAPIError):
+class FavaJSONAPIError(ABC, RustfavaAPIError):
     """An error with a HTTPStatus."""
 
     @property
@@ -144,13 +149,26 @@ class FavaJSONAPIError(RustfavaAPIError):
         """HTTP status that should be used for the response."""
 
 
+class ValidationError(FavaJSONAPIError):
+    """Validation of data failed."""
+
+    status = HTTPStatus.BAD_REQUEST
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"Invalid API request: {reason}")
+
+
+class InvalidJsonRequestError(ValidationError):
+    """Invalid JSON body."""
+
+    def __init__(self) -> None:
+        super().__init__(self.__doc__ or "")
+
+
 class NotFoundError(FavaJSONAPIError):
     """Not found."""
 
     status = HTTPStatus.NOT_FOUND
-
-    def __init__(self) -> None:
-        super().__init__("Not found.")
 
 
 class TargetPathAlreadyExistsError(FavaJSONAPIError):
@@ -163,12 +181,9 @@ class TargetPathAlreadyExistsError(FavaJSONAPIError):
 
 
 class DocumentDirectoryMissingError(FavaJSONAPIError):
-    """No document directory was specified."""
+    """You need to set a documents folder."""
 
     status = HTTPStatus.UNPROCESSABLE_ENTITY
-
-    def __init__(self) -> None:
-        super().__init__("You need to set a documents folder.")
 
 
 class NoFileUploadedError(FavaJSONAPIError):
@@ -176,17 +191,11 @@ class NoFileUploadedError(FavaJSONAPIError):
 
     status = HTTPStatus.BAD_REQUEST
 
-    def __init__(self) -> None:
-        super().__init__("No file uploaded.")
-
 
 class UploadedFileIsMissingFilenameError(FavaJSONAPIError):
     """Uploaded file is missing filename."""
 
     status = HTTPStatus.BAD_REQUEST
-
-    def __init__(self) -> None:
-        super().__init__("Uploaded file is missing filename.")
 
 
 class NotAValidDocumentOrImportFileError(FavaJSONAPIError):
@@ -210,153 +219,147 @@ class NotAFileError(FavaJSONAPIError):
 @json_api.errorhandler(RustfavaAPIError)
 def _(error: RustfavaAPIError) -> Response:
     log.error("Encountered RustfavaAPIError.", exc_info=error)
-    return json_err(error.message, HTTPStatus.INTERNAL_SERVER_ERROR)
+    return json_err(error, HTTPStatus.INTERNAL_SERVER_ERROR)
 
 
 @json_api.errorhandler(FavaJSONAPIError)
 def _(error: FavaJSONAPIError) -> Response:
-    return json_err(error.message, error.status)
+    return json_err(error, error.status)
 
 
 @json_api.errorhandler(FilterError)
 def _(error: FilterError) -> Response:
-    return json_err(error.message, HTTPStatus.BAD_REQUEST)
+    return json_err(error, HTTPStatus.BAD_REQUEST)
 
 
 @json_api.errorhandler(OSError)
 def _(error: OSError) -> Response:  # pragma: no cover
     log.error("Encountered OSError.", exc_info=error)
-    return json_err(error.strerror or "", HTTPStatus.INTERNAL_SERVER_ERROR)
-
-
-@json_api.errorhandler(ValidationError)
-def _(error: ValidationError) -> Response:
-    return json_err(f"Invalid API request: {error!s}", HTTPStatus.BAD_REQUEST)
-
-
-@json_api.errorhandler(PydanticValidationError)
-def _(error: PydanticValidationError) -> Response:
-    errors = "; ".join(
-        f"{'.'.join(str(loc) for loc in e['loc'])}: {e['msg']}"
-        for e in error.errors()
-    )
-    return json_err(f"Validation error: {errors}", HTTPStatus.BAD_REQUEST)
+    return json_err(error, HTTPStatus.INTERNAL_SERVER_ERROR)
 
 
 @json_api.errorhandler(EntryNotFoundForHashError)
 def _(error: EntryNotFoundForHashError) -> Response:
-    return json_err(error.message, HTTPStatus.NOT_FOUND)
+    return json_err(error, HTTPStatus.NOT_FOUND)
 
 
 @json_api.errorhandler(GeneratedEntryError)
 def _(error: GeneratedEntryError) -> Response:
-    return json_err(error.message, HTTPStatus.UNPROCESSABLE_ENTITY)
+    return json_err(error, HTTPStatus.UNPROCESSABLE_ENTITY)
 
 
-def validate_func_arguments(
-    func: Callable[..., Any],
-) -> Callable[[Mapping[str, str]], list[str]] | None:
-    """Validate arguments for a function.
+def _build_param_struct(func: Callable[..., object]) -> type[Struct] | None:
+    """Build a msgspec Struct type matching a function's parameters."""
+    struct_fields = []
+    for param in signature(func).parameters.values():
+        assert param.kind == Parameter.POSITIONAL_OR_KEYWORD, (  # noqa: S101
+            f"Param {param.name} should be positional"
+        )
+        struct_fields.append(
+            (param.name, param.annotation)
+            if param.default is Parameter.empty
+            else (param.name, param.annotation, param.default)
+        )
 
-    This currently only works for strings and lists (but only does a shallow
-    validation for lists).
-
-    Args:
-        func: The function to check parameters for.
-
-    Returns:
-        A function, which takes a Mapping and tries to construct a list of
-        positional parameters for the given function or None if the function
-        has no parameters.
-    """
-    sig = signature(func)
-    params: list[tuple[str, Any]] = []
-    for param in sig.parameters.values():
-        if param.annotation not in {"str", "list[Any]"}:  # pragma: no cover
-            msg = (f"Type of param {param.name} needs to str or list",)
-            raise ValueError(msg)
-        if param.kind != Parameter.POSITIONAL_OR_KEYWORD:  # pragma: no cover
-            msg2 = f"Param {param.name} should be positional"
-            raise ValueError(msg2)
-        params.append((param.name, str if param.annotation == "str" else list))
-
-    if not params:
+    if not struct_fields:
         return None
 
-    def validator(mapping: Mapping[str, str]) -> list[str]:
-        args: list[str] = []
-        for param, type_ in params:
-            val = mapping.get(param, None)
-            if val is None:
-                raise MissingParameterValidationError(param)
-            if not isinstance(val, type_):
-                raise IncorrectTypeValidationError(param, type_)
-            args.append(val)
-        return args
-
-    return validator
+    return msgspec.defstruct(f"{func.__name__}_params", struct_fields)  # ty:ignore[missing-attribute]
 
 
-def api_endpoint(func: Callable[..., Any]) -> Callable[[], Response]:
+def build_json_body_decoder(
+    func: Callable[..., object],
+) -> Callable[[bytes], Sequence[object]] | None:
+    """Build a msgspec-typed decoder for the JSON body of an endpoint."""
+    param_struct = _build_param_struct(func)
+    if param_struct is None:
+        return None
+    decoder = msgspec.json.Decoder(param_struct)
+
+    def decode(data: bytes) -> Sequence[object]:
+        try:
+            return astuple(decoder.decode(data))
+        except msgspec.ValidationError as error:
+            raise ValidationError(str(error)) from error
+        except msgspec.DecodeError as error:
+            raise InvalidJsonRequestError from error
+
+    return decode
+
+
+def build_query_string_decoder(
+    func: Callable[..., object],
+) -> Callable[[Mapping[str, str]], Sequence[object]] | None:
+    """Build a msgspec-typed decoder for an endpoint's query string."""
+    param_struct = _build_param_struct(func)
+    if param_struct is None:
+        return None
+
+    def decode(args: Mapping[str, str]) -> Sequence[object]:
+        try:
+            return astuple(
+                msgspec.convert(args, type=param_struct, strict=False)
+            )
+        except msgspec.ValidationError as error:
+            raise ValidationError(str(error)) from error
+
+    return decode
+
+
+T = TypeVar("T")
+
+
+def validate_form(t: type[T]) -> T:
+    """Validate the provided form fields to match the passed type."""
+    try:
+        return msgspec.convert(dict(request.form), t)
+    except msgspec.ValidationError as error:
+        raise ValidationError(str(error)) from error
+
+
+def validate_file() -> tuple[FileStorage, str]:
+    """Validate the form request contains a file with filename."""
+    upload = request.files.get("file", None)
+
+    if upload is None:
+        raise NoFileUploadedError
+    if not upload.filename:
+        raise UploadedFileIsMissingFilenameError
+
+    return (upload, upload.filename)
+
+
+def api_endpoint(func: Callable[..., object]) -> Callable[[], Response]:
     """Register an API endpoint.
 
     The part of the function name up to the first underscore determines
     the accepted HTTP method. For GET and DELETE endpoints, the function
-    parameters are extracted from the URL query string and passed to the
-    decorated endpoint handler.
+    parameters are converted from the URL query string; for PUT endpoints,
+    they are decoded from the JSON request body. Both use a msgspec Struct
+    generated from the function's parameters for the typed validation.
     """
-    method, _, name = func.__name__.partition("_")  # ty:ignore[unresolved-attribute]
-    if method not in {"get", "delete", "put"}:  # pragma: no cover
-        msg = f"Invalid endpoint function name: {func.__name__}"  # ty:ignore[unresolved-attribute]
-        raise ValueError(msg)
-    validator = validate_func_arguments(func)
+    method, _, name = func.__name__.partition("_")  # ty:ignore[missing-attribute]
+    assert method in {"get", "delete", "put"}, (  # noqa: S101
+        f"Invalid endpoint function name: {func.__name__}"  # ty: ignore[missing-attribute]
+    )
+
+    if method == "put":
+        decode_body = build_json_body_decoder(func)
+
+        def get_args() -> Sequence[object]:
+            return decode_body(request.get_data()) if decode_body else []
+    else:
+        decode_args = build_query_string_decoder(func)
+
+        def get_args() -> Sequence[object]:
+            return decode_args(dict(request.args)) if decode_args else []
 
     @json_api.route(f"/{name}", methods=[method])
     @wraps(func)
     def _wrapper() -> Response:
-        if validator is not None:
-            if method == "put":
-                request_json = request.get_json(silent=True)
-                if request_json is None:
-                    raise InvalidJsonRequestError
-                data = request_json
-            else:
-                data = request.args
-            res = func(*validator(data))
-        else:
-            res = func()
-        return json_success(res)
+        return json_success(func(*get_args()))
 
     return _wrapper
-
-
-def pydantic_api_endpoint(
-    model: type[BaseModel],
-    method: str = "put",
-) -> Callable[[Callable[..., Any]], Callable[[], Response]]:
-    """Register an API endpoint with Pydantic validation.
-
-    Args:
-        model: Pydantic model class for request validation.
-        method: HTTP method (put, delete).
-    """
-
-    def decorator(func: Callable[..., Any]) -> Callable[[], Response]:
-        name = func.__name__.partition("_")[2]
-
-        @json_api.route(f"/{name}", methods=[method])
-        @wraps(func)
-        def _wrapper() -> Response:
-            request_json = request.get_json(silent=True)
-            if request_json is None:
-                raise InvalidJsonRequestError
-            validated = model.model_validate(request_json)
-            res = func(validated)
-            return json_success(res)
-
-        return _wrapper
-
-    return decorator
 
 
 @api_endpoint
@@ -383,8 +386,7 @@ def get_query(query_string: str) -> QueryResultTable | QueryResultText:
     )
 
 
-@dataclass(frozen=True)
-class ReturnsResult:
+class ReturnsResult(Struct, frozen=True):
     """Money- and time-weighted returns over a scope of accounts.
 
     The decimal fields are raw full-precision strings, deliberately not
@@ -439,17 +441,17 @@ def get_returns(
 
 
 @api_endpoint
-def get_extract(filename: str, importer: str) -> Sequence[Any]:
+def get_extract(filename: str, importer: str) -> Sequence[object]:
     """Extract entries using the ingest framework."""
+    g.ledger.changed()
     entries = g.ledger.ingest.extract(filename, importer)
     return list(map(serialise, entries))
 
 
-@dataclass(frozen=True)
-class Context:
+class Context(Struct, frozen=True):
     """Context for an entry."""
 
-    entry: Any
+    entry: object
     balances_before: Mapping[str, Sequence[str]] | None
     balances_after: Mapping[str, Sequence[str]] | None
 
@@ -461,20 +463,11 @@ def get_context(entry_hash: str) -> Context:
     return Context(serialise(entry), before, after)
 
 
-@dataclass(frozen=True)
-class SourceSlice:
-    """Source slice for an entry."""
-
-    sha256sum: str
-    slice: str
-
-
 @api_endpoint
 def get_source_slice(entry_hash: str) -> SourceSlice:
     """Entry slice."""
     entry = g.ledger.get_entry(entry_hash)
-    source_slice, sha256sum = get_entry_slice(entry)
-    return SourceSlice(sha256sum, source_slice)
+    return get_entry_slice(entry)
 
 
 @api_endpoint
@@ -484,15 +477,14 @@ def put_move(account: str, new_name: str, filename: str) -> str:
         raise DocumentDirectoryMissingError
 
     new_path = filepath_in_document_folder(
-        g.ledger.options["documents"][0],
-        account,
-        new_name,
-        g.ledger,
+        g.ledger.options["documents"][0], account, new_name, g.ledger
     )
     file_path = Path(filename)
 
     if not file_path.is_file():
         raise NotAFileError(filename)
+    if not is_document_or_import_file(filename, g.ledger):
+        raise NotAValidDocumentOrImportFileError(filename)
     if new_path.exists():
         raise TargetPathAlreadyExistsError(new_path)
 
@@ -503,17 +495,48 @@ def put_move(account: str, new_name: str, filename: str) -> str:
 
 
 @api_endpoint
-def get_payee_transaction(payee: str) -> Any:
+def get_payee_transaction(payee: str) -> object:
     """Last transaction for the given payee."""
     entry = g.ledger.attributes.payee_transaction(payee)
     return serialise(entry) if entry else None
 
 
 @api_endpoint
-def get_narration_transaction(narration: str) -> Any:
+def get_narration_transaction(narration: str) -> object:
     """Last transaction for the given narration."""
     entry = g.ledger.attributes.narration_transaction(narration)
     return serialise(entry) if entry else None
+
+
+class AdjacentPeriods(Struct, frozen=True):
+    """The periods adjacent to a time filter, if there are any."""
+
+    previous: str | None
+    next: str | None
+
+
+class TimeFilterOk(Struct, frozen=True):
+    """The result for a valid time filter."""
+
+    value: AdjacentPeriods
+
+
+class TimeFilterErr(Struct, frozen=True):
+    """The result for an invalid time filter."""
+
+    error: str
+
+
+@api_endpoint
+def get_time_filter(time: str) -> TimeFilterOk | TimeFilterErr:
+    """Validate a time filter and get the periods adjacent to it."""
+    try:
+        previous, next_ = adjacent_periods(
+            time, g.ledger.fava_options.fiscal_year_end
+        )
+    except (ParseError, InvalidDateRangeError) as error:
+        return TimeFilterErr(str(error))
+    return TimeFilterOk(AdjacentPeriods(previous, next_))
 
 
 @api_endpoint
@@ -522,8 +545,7 @@ def get_narrations() -> Sequence[str]:
     return g.ledger.attributes.narrations
 
 
-@dataclass(frozen=True)
-class SourceFile:
+class SourceFile(Struct, frozen=True):
     """Source slice for an entry."""
 
     file_path: str
@@ -532,10 +554,10 @@ class SourceFile:
 
 
 @api_endpoint
-def get_source() -> SourceFile:
+def get_source(filename: str = "") -> SourceFile:
     """Load one of the source files."""
     file_path = (
-        request.args.get("filename", "")
+        filename
         or g.ledger.fava_options.default_file
         or g.ledger.beancount_file_path
     )
@@ -543,20 +565,20 @@ def get_source() -> SourceFile:
     return SourceFile(file_path=file_path, sha256sum=sha256sum, source=source)
 
 
-@pydantic_api_endpoint(SaveSourceRequest)
-def put_source(req: SaveSourceRequest) -> str:
+@api_endpoint
+def put_source(
+    file_path: NonEmptyStr, source: str, sha256sum: Sha256Sum
+) -> str:
     """Write one of the source files and return the updated sha256sum."""
-    return g.ledger.file.set_source(
-        Path(req.file_path), req.source, req.sha256sum
-    )
+    return g.ledger.file.set_source(Path(file_path), source, sha256sum)
 
 
-@pydantic_api_endpoint(SaveEntrySliceRequest)
-def put_source_slice(req: SaveEntrySliceRequest) -> str:
+@api_endpoint
+def put_source_slice(
+    entry_hash: NonEmptyStr, source: str, sha256sum: Sha256Sum
+) -> str:
     """Write an entry source slice and return the updated sha256sum."""
-    return g.ledger.file.save_entry_slice(
-        req.entry_hash, req.source, req.sha256sum
-    )
+    return g.ledger.file.save_entry_slice(entry_hash, source, sha256sum)
 
 
 @api_endpoint
@@ -566,14 +588,10 @@ def delete_source_slice(entry_hash: str, sha256sum: str) -> str:
     return f"Deleted entry {entry_hash}."
 
 
-@pydantic_api_endpoint(FormatSourceRequest)
-def put_format_source(req: FormatSourceRequest) -> str:
-    """Format beancount file."""
-    return align(req.source, g.ledger.fava_options.currency_column)
-
-
-class FileDoesNotExistError(RustfavaAPIError):
+class FileDoesNotExistError(FavaJSONAPIError):
     """The given file does not exist."""
+
+    status = HTTPStatus.NOT_FOUND
 
     def __init__(self, filename: str) -> None:
         super().__init__(f"{filename} does not exist.")
@@ -593,24 +611,24 @@ def delete_document(filename: str) -> str:
     return f"Deleted {filename}."
 
 
+class AddDocumentForm(Struct, frozen=True):
+    """Required form fields when adding a document."""
+
+    folder: str
+    account: str
+    hash: str = ""
+
+
 @api_endpoint
 def put_add_document() -> str:
     """Upload a document."""
     if not g.ledger.options["documents"]:
         raise DocumentDirectoryMissingError
 
-    upload = request.files.get("file", None)
-
-    if upload is None:
-        raise NoFileUploadedError
-    if not upload.filename:
-        raise UploadedFileIsMissingFilenameError
-
+    upload, name = validate_file()
+    form = validate_form(AddDocumentForm)
     filepath = filepath_in_document_folder(
-        request.form["folder"],
-        request.form["account"],
-        upload.filename,
-        g.ledger,
+        form.folder, form.account, name, g.ledger
     )
 
     if filepath.exists():
@@ -619,12 +637,8 @@ def put_add_document() -> str:
     filepath.parent.mkdir(parents=True, exist_ok=True)
     upload.save(filepath)
 
-    if request.form.get("hash"):
-        g.ledger.file.insert_metadata(
-            request.form["hash"],
-            "document",
-            filepath.name,
-        )
+    if form.hash:
+        g.ledger.file.insert_metadata(form.hash, "document", filepath.name)
     return f"Uploaded to {filepath}"
 
 
@@ -636,15 +650,11 @@ def put_attach_document(filename: str, entry_hash: str) -> str:
 
 
 @api_endpoint
-def put_add_entries(entries: list[Any]) -> str:
+def put_add_entries(
+    entries: list[_structs.Balance | _structs.Note | _structs.Transaction],
+) -> str:
     """Add multiple entries."""
-    try:
-        entries = [deserialise(entry) for entry in entries]
-    except KeyError as error:  # pragma: no cover
-        msg = f"KeyError: {error}"
-        raise RustfavaAPIError(msg) from error
-
-    g.ledger.file.insert_entries(entries)
+    g.ledger.file.insert_entries([deserialise(entry) for entry in entries])
 
     return f"Stored {len(entries)} entries."
 
@@ -652,13 +662,8 @@ def put_add_entries(entries: list[Any]) -> str:
 @api_endpoint
 def put_upload_import_file() -> str:
     """Upload a file for importing."""
-    upload = request.files.get("file", None)
-
-    if upload is None:
-        raise NoFileUploadedError
-    if not upload.filename:
-        raise UploadedFileIsMissingFilenameError
-    filepath = filepath_in_primary_imports_folder(upload.filename, g.ledger)
+    upload, name = validate_file()
+    filepath = filepath_in_primary_imports_folder(name, g.ledger)
 
     if filepath.exists():
         raise TargetPathAlreadyExistsError(filepath)
@@ -674,44 +679,43 @@ def put_upload_import_file() -> str:
 
 
 @api_endpoint
-def get_journal() -> Sequence[Directive]:
+def get_journal() -> Sequence[object]:
     """Get all (filtered) entries."""
     g.ledger.changed()
     return [serialise(e) for e in g.filtered.entries]
 
 
-@dataclass(frozen=True)
-class JournalPage:
-    """A rendered journal page."""
+class JournalPage(Struct, frozen=True):
+    """A journal page."""
 
     page: int
     total_pages: int
-    journal: str
+    entries: Sequence[object]
 
 
 @api_endpoint
-def get_journal_page(page: str, order: str) -> JournalPage:
-    """Get the HTML contents for a Journal page."""
-    page_number = int(page)
-    journal_table_contents = get_template_attribute(
-        "_journal_table.html", "journal_table_contents"
-    )
-    if page == "1":
+def get_journal_page(page: int, order: Literal["asc", "desc"]) -> JournalPage:
+    """Get the entries for a Journal page."""
+    if page == 1:
         g.ledger.changed()
-    journal_page = g.filtered.paginate_journal(
-        page_number, order="asc" if order == "asc" else "desc"
+    result = paginate(
+        g.filtered.journal_entries,
+        page,
+        1000,
+        order,
     )
-    if journal_page is None:
+    if result is None:
         raise NotFoundError
+    entries, total_pages = result
     return JournalPage(
-        page=page_number,
-        total_pages=journal_page.total_pages,
-        journal=journal_table_contents(journal_page.entries),
+        page=page,
+        total_pages=total_pages,
+        entries=[serialise_journal_entry(e) for e in entries],
     )
 
 
 @api_endpoint
-def get_events() -> Sequence[Event]:
+def get_events() -> Sequence[object]:
     """Get all (filtered) events."""
     g.ledger.changed()
     return [serialise(e) for e in g.filtered.entries if isinstance(e, Event)]
@@ -725,7 +729,7 @@ def get_imports() -> Sequence[FileImporters]:
 
 
 @api_endpoint
-def get_documents() -> Sequence[Document]:
+def get_documents() -> Sequence[object]:
     """Get all (filtered) documents."""
     g.ledger.changed()
     return [
@@ -733,8 +737,7 @@ def get_documents() -> Sequence[Document]:
     ]
 
 
-@dataclass(frozen=True)
-class Options:
+class Options(Struct, frozen=True):
     """Fava and Beancount options as strings."""
 
     fava_options: Mapping[str, str]
@@ -748,10 +751,8 @@ def get_options() -> Options:
 
     fava_options = g.ledger.fava_options
     pprinted_fava_options = {
-        field.name.replace("_", "-"): pformat(
-            getattr(fava_options, field.name)
-        )
-        for field in fields(fava_options)
+        name.replace("_", "-"): pformat(getattr(fava_options, name))
+        for name in All_OPTS
     }
     return Options(
         pprinted_fava_options,
@@ -759,8 +760,26 @@ def get_options() -> Options:
     )
 
 
-@dataclass(frozen=True)
-class CommodityPairWithPrices:
+class HelpPage(Struct, frozen=True):
+    """A rendered help page and the list of all help pages."""
+
+    html: str
+    pages: Sequence[tuple[str, str]]
+
+
+@api_endpoint
+def get_help(page_slug: str) -> HelpPage:
+    """Get one of Fava's help pages, rendered to HTML."""
+    from rustfava.help import HELP_PAGES
+    from rustfava.help import render_help_page
+
+    html = render_help_page(page_slug)
+    if html is None:
+        raise NotFoundError
+    return HelpPage(html, list(HELP_PAGES.items()))
+
+
+class CommodityPairWithPrices(Struct, frozen=True):
     """A pair of commodities and prices for them."""
 
     base: str
@@ -781,8 +800,7 @@ def get_commodities() -> Sequence[CommodityPairWithPrices]:
     return ret
 
 
-@dataclass(frozen=True)
-class TreeReport:
+class TreeReport(Struct, frozen=True):
     """Data for the tree reports."""
 
     date_range: DateRange | None
@@ -802,18 +820,21 @@ def get_income_statement() -> TreeReport:
             g.interval,
             (options["name_income"], options["name_expenses"]),
             label=gettext("Net Profit"),
+            key="net_profit",
             invert=invert,
         ),
         ChartApi.interval_totals(
             g.interval,
             options["name_income"],
-            label=f"{gettext('Income')} ({g.interval.label})",
+            label=gettext("Income"),
+            key="income",
             invert=invert,
         ),
         ChartApi.interval_totals(
             g.interval,
             options["name_expenses"],
-            label=f"{gettext('Expenses')} ({g.interval.label})",
+            label=gettext("Expenses"),
+            key="expenses",
         ),
     ]
     root_tree = g.filtered.root_tree
@@ -865,121 +886,131 @@ def get_trial_balance() -> TreeReport:
     )
 
 
-@dataclass(frozen=True)
-class AccountBudget:
+class AccountBudget(Struct, frozen=True):
     """Budgets for an account."""
 
     budget: Mapping[str, Decimal]
     budget_children: Mapping[str, Decimal]
 
 
-@dataclass(frozen=True)
-class AccountReportJournal:
-    """Data for the journal account report."""
+@api_endpoint
+def get_account_charts(account_name: str) -> Sequence[ChartData]:
+    """Get the charts for the account report."""
+    g.ledger.changed()
+    return [
+        ChartApi.account_balance(account_name),
+        ChartApi.interval_totals(
+            g.interval,
+            account_name,
+            label=gettext("Changes"),
+            key="changes",
+        ),
+    ]
 
-    charts: Sequence[ChartData]
-    journal: str
 
+class AccountReport(Struct, frozen=True):
+    """Data for the (interval) balances and changes account reports."""
 
-@dataclass(frozen=True)
-class AccountReportTree:
-    """Data for the tree account reports."""
-
-    charts: Sequence[ChartData]
     interval_balances: Sequence[SerialisedTreeNode]
     budgets: Mapping[str, Sequence[AccountBudget]]
     dates: Sequence[DateRange]
 
 
 @api_endpoint
-def get_account_report() -> AccountReportJournal | AccountReportTree:
-    """Get the data for the account report."""
+def get_account_report(account_name: str, accumulate: bool) -> AccountReport:  # noqa: FBT001
+    """Get the interval balances (or changes) for an account."""
     g.ledger.changed()
 
-    account_name = request.args.get("a", "")
-    subreport = request.args.get("r")
-
-    charts = [
-        ChartApi.account_balance(account_name),
-        ChartApi.interval_totals(
-            g.interval,
-            account_name,
-            label=gettext("Changes"),
-        ),
-    ]
-
-    if subreport in {"changes", "balances"}:
-        accumulate = subreport == "balances"
-        interval_balances, dates = g.ledger.interval_balances(
-            g.filtered,
-            g.interval,
-            account_name,
-            accumulate=accumulate,
+    interval_balances, dates = g.ledger.interval_balances(
+        g.filtered, g.interval, account_name, accumulate=accumulate
+    )
+    if not dates:
+        return AccountReport(
+            interval_balances=[],
+            budgets={},
+            dates=[],
         )
 
-        all_accounts = (
-            interval_balances[0].accounts if interval_balances else []
-        )
-        budget_accounts = [
-            a for a in all_accounts if a.startswith(account_name)
+    all_accounts = interval_balances[0].accounts if interval_balances else []
+    is_child_account = account_tester(account_name, with_children=True)
+    budget_accounts = [acc for acc in all_accounts if is_child_account(acc)]
+    budgets_mod = g.ledger.budgets
+    first_date_range = dates[-1]
+    budgets = {
+        account: [
+            AccountBudget(
+                budgets_mod.calculate(
+                    account,
+                    (first_date_range if accumulate else date_range).begin,
+                    date_range.end,
+                ),
+                budgets_mod.calculate_children(
+                    account,
+                    (first_date_range if accumulate else date_range).begin,
+                    date_range.end,
+                ),
+            )
+            for date_range in dates
         ]
-        budgets_mod = g.ledger.budgets
-        first_date_range = dates[-1]
-        budgets = {
-            account: [
-                AccountBudget(
-                    budgets_mod.calculate(
-                        account,
-                        (first_date_range if accumulate else date_range).begin,
-                        date_range.end,
-                    ),
-                    budgets_mod.calculate_children(
-                        account,
-                        (first_date_range if accumulate else date_range).begin,
-                        date_range.end,
-                    ),
-                )
-                for date_range in dates
-            ]
-            for account in budget_accounts
-        }
+        for account in budget_accounts
+    }
 
-        return AccountReportTree(
-            charts,
-            interval_balances=[
-                tree.get(account_name).serialise(
-                    g.conv,
-                    g.ledger.prices,
-                    date_range.end_inclusive,
-                    with_cost=False,
-                )
-                for tree, date_range in zip(
-                    interval_balances, dates, strict=True
-                )
-            ],
-            dates=dates,
-            budgets=budgets,
-        )
-
-    journal_table_contents = get_template_attribute(
-        "_journal_table.html", "journal_table_contents"
-    )
-    entries = reversed(
-        g.ledger.account_journal(
-            g.filtered,
-            account_name,
-            g.conv,
-            with_children=g.ledger.fava_options.account_journal_include_children,
-        )
-    )
-    return AccountReportJournal(
-        charts,
-        journal=journal_table_contents(entries, show_change_and_balance=True),
+    return AccountReport(
+        interval_balances=[
+            tree.get(account_name).serialise(
+                g.conv,
+                g.ledger.prices,
+                date_range.end_inclusive,
+                with_cost=False,
+            )
+            for tree, date_range in zip(interval_balances, dates, strict=True)
+        ],
+        dates=dates,
+        budgets=budgets,
     )
 
 
-@dataclass(frozen=True)
-class Statistics:
+class AccountJournalRow(Struct, frozen=True):
+    """An entry in the account journal, with the change and balance."""
+
+    entry: object
+    change: SimpleCounterInventory
+    balance: SimpleCounterInventory
+
+
+class AccountJournalPage(Struct, frozen=True):
+    """A page of the account journal."""
+
+    journal: Sequence[AccountJournalRow]
+    total_pages: int
+
+
+@api_endpoint
+def get_account_journal_page(
+    account_name: str, page: int, order: Literal["asc", "desc"]
+) -> AccountJournalPage:
+    """Get a page of the account journal."""
+    if page == 1:
+        g.ledger.changed()
+    entries = g.filtered.account_journal(
+        account_name,
+        g.conversion,
+        with_children=g.ledger.fava_options.account_journal_include_children,
+    )
+    result = paginate(entries, page, 1000, order)
+    if result is None:
+        raise NotFoundError
+    rows, total_pages = result
+    return AccountJournalPage(
+        journal=[
+            AccountJournalRow(serialise_journal_entry(entry), change, balance)
+            for entry, change, balance in rows
+        ],
+        total_pages=total_pages,
+    )
+
+
+class Statistics(Struct, frozen=True):
     """Data for the statistics report."""
 
     all_balance_directives: str
@@ -992,12 +1023,7 @@ def get_statistics() -> Statistics:
     """Get the data for the statistics report."""
     g.ledger.changed()
 
-    entries_by_type = {
-        type_: len(entries)
-        for type_, entries in group_entries_by_type(g.filtered.entries)
-        ._asdict()
-        .items()
-    }
+    entries_by_type = group_entries_by_type(g.filtered.entries).count_by_type()
 
     balances = {
         account_name: UNITS.apply(node.balance)

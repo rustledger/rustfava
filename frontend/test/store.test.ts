@@ -1,13 +1,14 @@
 import { deepEqual, equal, throws } from "node:assert/strict";
-import { beforeEach, test } from "node:test";
+import { test } from "node:test";
 
 import { get as store_get, writable } from "svelte/store";
 
-import { derived_array, localStorageSyncedStore } from "../src/lib/store.ts";
+import {
+  derived_array,
+  derived_with_equality,
+  local_storage_synced_store,
+} from "../src/lib/store.ts";
 import { string } from "../src/lib/validation.ts";
-import { setup_jsdom } from "./dom.ts";
-
-beforeEach(setup_jsdom);
 
 test("derived store", () => {
   const source = writable<string[]>([]);
@@ -29,8 +30,27 @@ test("derived store", () => {
   equal(derived_count, 2);
 });
 
+test("derived store with equality check", () => {
+  const source = writable({ a: 1, b: "x" });
+  const derived = derived_with_equality(
+    source,
+    (s) => ({ a: s.a }),
+    { a: 0 },
+    (x, y) => x.a === y.a,
+  );
+  let derived_count = 0;
+  derived.subscribe(() => {
+    derived_count += 1;
+  });
+  source.set({ a: 1, b: "y" });
+  source.set({ a: 1, b: "z" });
+  source.set({ a: 2, b: "z" });
+  equal(derived_count, 2);
+  equal(store_get(derived).a, 2);
+});
+
 test("localStorage-synced stores", () => {
-  const a = localStorageSyncedStore("test-store", string, () => "default");
+  const a = local_storage_synced_store("test-store", string, () => "default");
   equal(a.key, "rustfava-test-store");
   deepEqual(a.values(), []);
 
@@ -82,10 +102,10 @@ test("localStorage-synced stores", () => {
 
   throws(() => {
     // The prefix is added automatically.
-    localStorageSyncedStore("rustfava-test-store", string, () => "value");
+    local_storage_synced_store("rustfava-test-store", string, () => "value");
   });
   throws(() => {
     // No duplicate stores
-    localStorageSyncedStore("test-store", string, () => "value");
+    local_storage_synced_store("test-store", string, () => "value");
   });
 });

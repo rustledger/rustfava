@@ -3,8 +3,35 @@ import { derived, writable } from "svelte/store";
 
 import type { StrictEquality } from "./equals.ts";
 import { shallow_equal } from "./equals.ts";
-import { parseJSON } from "./json.ts";
+import { parse_json } from "./json.ts";
 import type { Validator } from "./validation.ts";
+
+/**
+ * Create a derived store that only updates if the value changed according to the given equality check.
+ * @param store - The store to derive the value from.
+ * @param getter - A getter that obtains the value that should be contained in the store.
+ * @param initial - The initial value of the store.
+ * @param equals - The equality check to compare the old and new values with.
+ */
+export function derived_with_equality<S, T>(
+  store: Readable<S>,
+  getter: (values: S) => T,
+  initial: T,
+  equals: (a: T, b: T) => boolean,
+): Readable<T> {
+  let value = initial;
+  return derived(
+    store,
+    (store_val, set) => {
+      const new_value = getter(store_val);
+      if (!equals(value, new_value)) {
+        set(new_value);
+        value = new_value;
+      }
+    },
+    value,
+  );
+}
 
 /**
  * Create a derived store that does a shallow array equality check.
@@ -15,18 +42,7 @@ export function derived_array<S, T extends StrictEquality>(
   store: Readable<S>,
   getter: (values: S) => readonly T[],
 ): Readable<readonly T[]> {
-  let val: readonly T[] = [];
-  return derived(
-    store,
-    (store_val, set) => {
-      const newVal = getter(store_val);
-      if (!shallow_equal(val, newVal)) {
-        set(newVal);
-        val = newVal;
-      }
-    },
-    val,
-  );
+  return derived_with_equality(store, getter, [], shallow_equal);
 }
 
 /** A store that has its value synced to localStorage. */
@@ -47,7 +63,7 @@ const local_storage_synced_stores = new Set();
  * @param init - A default to initialise the store with if localStorage is empty.
  * @param values - An optional enumerator of all possible values and descriptions.
  */
-export function localStorageSyncedStore<T>(
+export function local_storage_synced_store<T>(
   key: string,
   validator: Validator<T>,
   init: () => T,
@@ -72,7 +88,7 @@ export function localStorageSyncedStore<T>(
     const set_from_stored_value = (stored: string | null) => {
       let initial: T | null = null;
       if (stored != null) {
-        const res = parseJSON(stored).and_then(validator);
+        const res = parse_json(stored).and_then(validator);
         if (res.is_ok) {
           initial = res.value;
         }

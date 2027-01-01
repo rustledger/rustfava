@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from rustfava.core.conversion import UNITS
+from rustfava.core.inventory import _Amount
+from rustfava.core.inventory import _Position
 from rustfava.rustledger.types import RLAmount
 from rustfava.rustledger.types import RLPosition
-from rustfava.core.conversion import UNITS
 
 if TYPE_CHECKING:  # pragma: no cover
     from typing import Any
@@ -17,6 +19,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from typing import TypeAlias
     from typing import TypeVar
 
+    from rustfava.beans import protocols
     from rustfava.core.inventory import SimpleCounterInventory
 
     T = TypeVar("T")
@@ -30,15 +33,16 @@ if TYPE_CHECKING:  # pragma: no cover
         bool
         | int
         | str
-        | datetime.date
+        | dt.date
         | Decimal
-        | RLPosition
+        | _Amount
+        | _Position
         | SimpleCounterInventory
         | None
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class QueryResultTable:
     """Table query result."""
 
@@ -47,7 +51,7 @@ class QueryResultTable:
     t: Literal["table"] = "table"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class QueryResultText:
     """Text query result."""
 
@@ -58,7 +62,7 @@ class QueryResultText:
 QueryResult: TypeAlias = QueryResultTable | QueryResultText
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class BaseColumn:
     """A query column."""
 
@@ -73,63 +77,73 @@ class BaseColumn:
         return val  # type: ignore[no-any-return]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class BoolColumn(BaseColumn):
     """A boolean query column."""
 
     dtype: str = "bool"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class DecimalColumn(BaseColumn):
     """A Decimal query column."""
 
     dtype: str = "Decimal"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class IntColumn(BaseColumn):
     """A int query column."""
 
     dtype: str = "int"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class StrColumn(BaseColumn):
     """A str query column."""
 
     dtype: str = "str"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class DateColumn(BaseColumn):
     """A date query column."""
 
     dtype: str = "date"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class PositionColumn(BaseColumn):
     """A Position query column."""
 
     dtype: str = "Position"
 
+    @staticmethod
+    def serialise(val: protocols.Position | None) -> _Position | None:
+        """Serialise a position, avoiding it being treated as a tuple."""
+        return _Position.from_position(val)
 
-@dataclass(frozen=True)
+
+@dataclass(frozen=True, slots=True)
 class SetColumn(BaseColumn):
     """A set query column."""
 
     dtype: str = "set"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class AmountColumn(BaseColumn):
     """An amount query column."""
 
     dtype: str = "Amount"
 
+    @staticmethod
+    def serialise(val: protocols.Amount | None) -> _Amount | None:
+        """Serialise an amount, avoiding it being treated as a tuple."""
+        return _Amount.from_amount(val)
 
-@dataclass(frozen=True)
+
+@dataclass(frozen=True, slots=True)
 class ObjectColumn(BaseColumn):
     """An object query column."""
 
@@ -141,7 +155,7 @@ class ObjectColumn(BaseColumn):
         return str(val)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class InventoryColumn(BaseColumn):
     """An inventory query column."""
 
@@ -172,7 +186,7 @@ COLUMNS = {
     RLPosition: PositionColumn,
     object: ObjectColumn,  # Fallback for Position from rustledger
     bool: BoolColumn,
-    datetime.date: DateColumn,
+    dt.date: DateColumn,
     int: IntColumn,
     set: SetColumn,
     frozenset: SetColumn,  # Rustledger returns frozenset for sets

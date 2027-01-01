@@ -52,7 +52,7 @@ def _compile_frontend() -> None:
     """Compile the frontend (if changed or missing)."""
     source_mtime = max(p.stat().st_mtime_ns for p in _frontend_sources())
     app_js = Path("src/rustfava/static/app.js")
-    if app_js.exists() and source_mtime < app_js.stat().st_mtime_ns:
+    if app_js.exists() and source_mtime <= app_js.stat().st_mtime_ns:
         return
 
     bun = shutil.which("bun")

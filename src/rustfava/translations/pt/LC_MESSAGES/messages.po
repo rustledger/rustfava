@@ -1,211 +1,391 @@
 msgid ""
 msgstr ""
+"Project-Id-Version: Fava\n"
+"PO-Revision-Date: 2026-05-26 12:11+0000\n"
+"Last-Translator: ssantos <ssantos@web.de>\n"
+"Language-Team: Portuguese <https://hosted.weblate.org/projects/fava/fava/pt/"
+">\n"
+"Language: pt\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"X-Generator: POEditor.com\n"
-"Project-Id-Version: Fava\n"
-"Language: pt\n"
+"Plural-Forms: nplurals=2; plural=n > 1;\n"
+"X-Generator: Weblate 2026.6.dev0\n"
 
-#: frontend/src/reports/errors/index.ts:6
-#: frontend/src/sidebar/AsideContents.svelte:68
-msgid "Errors"
-msgstr "Erros"
-
-#: frontend/src/sidebar/FilterForm.svelte:82
-msgid "Time"
-msgstr "Data"
-
-#: frontend/src/entry-forms/AccountInput.svelte:47
-#: frontend/src/modals/DocumentUpload.svelte:66
-#: frontend/src/reports/holdings/Holdings.svelte:25
-#: frontend/src/reports/holdings/Holdings.svelte:29
-#: frontend/src/sidebar/FilterForm.svelte:93
-#: src/fava/templates/statistics.html:26
-msgid "Account"
-msgstr "Conta"
-
-#: frontend/src/entry-forms/Transaction.svelte:110
-#: frontend/src/entry-forms/Transaction.svelte:113
-#: src/fava/templates/_journal_table.html:50
-msgid "Payee"
-msgstr "Beneficiário"
-
-#: frontend/src/reports/tree_reports/index.ts:20
-msgid "Income Statement"
-msgstr "Declaração de Rendimentos"
-
-#: frontend/src/reports/tree_reports/index.ts:27
-#: frontend/src/sidebar/AsideContents.svelte:28
-msgid "Balance Sheet"
-msgstr "Balanço"
-
-#: frontend/src/reports/tree_reports/index.ts:34
-#: frontend/src/sidebar/AsideContents.svelte:29
-msgid "Trial Balance"
-msgstr "Balancete"
-
-#: frontend/src/sidebar/AsideContents.svelte:30
-#: src/fava/templates/journal.html:5
-msgid "Journal"
-msgstr "Movimentos"
-
-#: frontend/src/reports/holdings/Holdings.svelte:56
-#: frontend/src/reports/query/index.ts:5
-#: frontend/src/sidebar/AsideContents.svelte:31
-msgid "Query"
-msgstr "Consulta"
-
-#: frontend/src/reports/holdings/Holdings.svelte:18
-#: frontend/src/reports/holdings/Holdings.svelte:20
-#: frontend/src/reports/holdings/index.ts:92
-#: frontend/src/sidebar/AsideContents.svelte:45
-msgid "Holdings"
-msgstr "Património"
-
-#: frontend/src/reports/commodities/index.ts:33
-#: frontend/src/sidebar/AsideContents.svelte:46
-msgid "Commodities"
-msgstr "Mercados"
-
-#: frontend/src/reports/events/Events.svelte:16
-#: frontend/src/reports/events/index.ts:17
-#: frontend/src/sidebar/AsideContents.svelte:50
-msgid "Events"
-msgstr "Eventos"
-
-#: frontend/src/reports/editor/index.ts:33
-#: frontend/src/sidebar/AsideContents.svelte:57
-msgid "Editor"
-msgstr "Editor"
-
-#: frontend/src/reports/options/index.ts:15
-#: frontend/src/sidebar/AsideContents.svelte:75
-msgid "Options"
-msgstr "Opções"
-
-#: frontend/src/sidebar/AsideContents.svelte:54
-#: src/fava/templates/statistics.html:6
-msgid "Statistics"
-msgstr "Estatísticas"
-
-#: frontend/src/sidebar/AsideContents.svelte:76 src/fava/templates/help.html:3
-msgid "Help"
-msgstr "Ajuda"
-
-#: frontend/src/reports/commodities/CommodityTable.svelte:18
-#: frontend/src/reports/documents/Table.svelte:26
-#: frontend/src/reports/events/EventTable.svelte:14
-#: src/fava/templates/_journal_table.html:48
-msgid "Date"
-msgstr "Data"
-
-#: src/fava/templates/_journal_table.html:49
-msgid "F"
-msgstr "F"
-
-#: frontend/src/reports/commodities/CommodityTable.svelte:19
-#: src/fava/templates/_journal_table.html:53
-msgid "Price"
-msgstr "Preço"
-
-#: src/fava/templates/_journal_table.html:52
-msgid "Cost"
-msgstr "Custo"
-
-#: src/fava/templates/_journal_table.html:52
-msgid "Change"
-msgstr "Valor"
-
-#: frontend/src/entry-forms/Balance.svelte:29
-#: frontend/src/modals/AddEntry.svelte:15
-#: src/fava/templates/_journal_table.html:53
-#: src/fava/templates/statistics.html:30
-msgid "Balance"
-msgstr "Saldo"
-
-#: frontend/src/editor/SaveButton.svelte:14
-#: frontend/src/modals/AddEntry.svelte:66
-#: frontend/src/reports/import/Extract.svelte:116
-msgid "Save"
-msgstr "Guardar"
-
-#: frontend/src/editor/SaveButton.svelte:14
-msgid "Saving..."
-msgstr "A guardar..."
-
-#: frontend/src/main.ts:82
+#: frontend/src/app.ts:80
 msgid "File change detected. Click to reload."
 msgstr "Ficheiro alterado. Clique para atualizar."
 
-#: frontend/src/tree-table/AccountCellHeader.svelte:34
-msgid "Expand all accounts"
-msgstr "Expandir todas as contas"
+#: frontend/src/charts/ChartSwitcher.svelte:35
+msgid "Previous"
+msgstr "Anterior"
 
-#: frontend/src/tree-table/AccountCellHeader.svelte:39
-msgid "Expand all"
-msgstr "Expandir tudo"
+#: frontend/src/charts/ChartSwitcher.svelte:42
+msgid "Next"
+msgstr "Próximo"
 
-#: frontend/src/reports/accounts/AccountReport.svelte:46
-msgid "Account Journal"
-msgstr "Movimentos de Conta"
+#: frontend/src/charts/ConversionAndInterval.svelte:19
+msgid "At Cost"
+msgstr "Em Custo"
 
-#: frontend/src/reports/accounts/AccountReport.svelte:52
-#: frontend/src/reports/accounts/AccountReport.svelte:55
-#: src/fava/json_api.py:722
-msgid "Changes"
-msgstr "Alterações"
+#: frontend/src/charts/ConversionAndInterval.svelte:21
+msgid "At Market Value"
+msgstr "Em Valor de Mercado"
 
-#: frontend/src/reports/accounts/AccountReport.svelte:61
-#: frontend/src/reports/accounts/AccountReport.svelte:64
-msgid "Balances"
-msgstr "Saldos"
+#: frontend/src/charts/ConversionAndInterval.svelte:23
+#: frontend/src/reports/journal/JournalHeaders.svelte:53
+msgid "Units"
+msgstr "Unidades"
 
-#: frontend/src/reports/errors/Errors.svelte:48
-msgid "Show source %(file)s:%(lineno)s"
-msgstr "Mostrar fonte %(file)s:%(lineno)s"
+#: frontend/src/charts/ConversionAndInterval.svelte:25
+#, python-format
+msgid "Converted to %(currency)s"
+msgstr "Convertido para %(currency)s"
 
-#: frontend/src/reports/editor/EditorMenu.svelte:43
-#: frontend/src/reports/errors/Errors.svelte:22
-msgid "File"
-msgstr "Arquivo"
+#: frontend/src/charts/HierarchyContainer.svelte:34
+msgid "Chart is empty."
+msgstr "Gráfico está vazio."
 
-#: frontend/src/reports/errors/Errors.svelte:23
-#: frontend/src/reports/import/Extract.svelte:122
-msgid "Line"
-msgstr "Linha"
+#: frontend/src/editor/DeleteButton.svelte:12
+msgid "Deleting…"
+msgstr "A apagar…"
 
-#: frontend/src/reports/errors/Errors.svelte:24
-#: frontend/src/reports/route.ts:93
-msgid "Error"
-msgstr "Erro"
+#: frontend/src/editor/DeleteButton.svelte:12
+#: frontend/src/reports/import/FileList.svelte:71
+msgid "Delete"
+msgstr "Apagar"
 
-#: frontend/src/reports/errors/Errors.svelte:75
-msgid "No errors."
-msgstr "Sem erros."
+#: frontend/src/editor/SaveButton.svelte:14
+msgid "Saving…"
+msgstr "A gravar…"
 
-#: frontend/src/reports/events/Events.svelte:31
-msgid "Event: %(type)s"
-msgstr "Evento:%(type)s"
+#: frontend/src/editor/SaveButton.svelte:14
+#: frontend/src/editor/SliceEditor.svelte:161
+#: frontend/src/modals/AddEntry.svelte:68
+#: frontend/src/reports/import/Extract.svelte:127
+#: frontend/src/reports/import/Extract.svelte:154
+msgid "Save"
+msgstr "Guardar"
 
-#: frontend/src/reports/events/EventTable.svelte:15
-msgid "Description"
-msgstr "Descrição"
+#: frontend/src/editor/SliceEditor.svelte:143
+#, fuzzy
+#| msgid "ignore duplicate"
+msgid "Duplicate"
+msgstr "ignorar duplicado"
 
-#: src/fava/templates/help.html:8
-msgid "Help pages"
-msgstr "Páginas de ajuda"
+#: frontend/src/editor/SliceEditor.svelte:149
+msgid "reload"
+msgstr "recarregar"
 
-#: frontend/src/entry-forms/Balance.svelte:56
+#: frontend/src/editor/SliceEditor.svelte:157
+#: frontend/src/modals/AddEntry.svelte:47
+msgid "Add"
+msgstr "Adicionar"
+
+#: frontend/src/entry-forms/AccountInput.svelte:24
+msgid "Should be one of the declared accounts"
+msgstr "Deve ser uma das contas declaradas"
+
+#: frontend/src/entry-forms/AccountInput.svelte:39
+#: frontend/src/modals/DocumentUpload.svelte:192
+#: frontend/src/modals/EntryContextBalances.svelte:31
+#: frontend/src/reports/holdings/Holdings.svelte:25
+#: frontend/src/reports/holdings/Holdings.svelte:29
+#: frontend/src/reports/statistics/UpdateActivity.svelte:32
+#: frontend/src/sidebar/FilterForm.svelte:52
+msgid "Account"
+msgstr "Conta"
+
+#: frontend/src/entry-forms/AddMetadataButton.svelte:19
+#: frontend/src/entry-forms/EntryMetadata.svelte:53
+#: frontend/src/entry-forms/EntryMetadata.svelte:54
+msgid "Add metadata"
+msgstr "Adicionar metadado"
+
+#: frontend/src/entry-forms/AmountInput.svelte:36
+msgid "Amount"
+msgstr "Quantidade"
+
+#: frontend/src/entry-forms/Balance.svelte:28
+#: frontend/src/modals/AddEntry.svelte:20
+#: frontend/src/reports/journal/JournalHeaders.svelte:66
+#: frontend/src/reports/statistics/UpdateActivity.svelte:39
+msgid "Balance"
+msgstr "Saldo"
+
+#: frontend/src/entry-forms/Balance.svelte:44
+msgid "Number"
+msgstr "Número"
+
+#: frontend/src/entry-forms/Balance.svelte:55
 #: frontend/src/reports/holdings/Holdings.svelte:35
 #: frontend/src/reports/holdings/Holdings.svelte:39
 msgid "Currency"
 msgstr "Moeda"
 
-#: frontend/src/reports/holdings/Holdings.svelte:45
-#: frontend/src/reports/holdings/Holdings.svelte:49
-msgid "Cost currency"
-msgstr "Moeda de custo"
+#: frontend/src/entry-forms/EntryMetadata.svelte:29
+#: frontend/src/reports/options/OptionsTable.svelte:14
+msgid "Key"
+msgstr "Chave"
+
+#: frontend/src/entry-forms/EntryMetadata.svelte:40
+#: frontend/src/reports/options/OptionsTable.svelte:15
+msgid "Value"
+msgstr "Valor"
+
+#: frontend/src/entry-forms/Note.svelte:27
+#: frontend/src/modals/AddEntry.svelte:21
+msgid "Note"
+msgstr "Nota"
+
+#: frontend/src/entry-forms/Transaction.svelte:83
+#: frontend/src/entry-forms/Transaction.svelte:85
+#: frontend/src/reports/import/Extract.svelte:87
+#: frontend/src/reports/import/group.ts:22
+#: frontend/src/reports/journal/JournalHeaders.svelte:51
+msgid "Payee"
+msgstr "Beneficiário"
+
+#: frontend/src/entry-forms/Transaction.svelte:96
+#: frontend/src/entry-forms/Transaction.svelte:98
+#: frontend/src/reports/journal/JournalHeaders.svelte:51
+msgid "Narration"
+msgstr "Descrição"
+
+#: frontend/src/entry-forms/Transaction.svelte:126
+#: frontend/src/reports/journal/JournalFilters.svelte:44
+msgid "Postings"
+msgstr "Lançamentos"
+
+#: frontend/src/lib/interval.ts:31
+msgid "Yearly"
+msgstr "Anual"
+
+#: frontend/src/lib/interval.ts:32
+msgid "Per Fiscal Year"
+msgstr ""
+
+#: frontend/src/lib/interval.ts:33
+msgid "Quarterly"
+msgstr "Trimestral"
+
+#: frontend/src/lib/interval.ts:34
+msgid "Per Fiscal Quarter"
+msgstr ""
+
+#: frontend/src/lib/interval.ts:35
+msgid "Monthly"
+msgstr "Mensal"
+
+#: frontend/src/lib/interval.ts:36
+msgid "Weekly"
+msgstr "Semanal"
+
+#: frontend/src/lib/interval.ts:37
+msgid "Daily"
+msgstr "Diário"
+
+#: frontend/src/modals/AddEntry.svelte:19
+msgid "Transaction"
+msgstr "Transação"
+
+#: frontend/src/modals/AddEntry.svelte:66
+msgid "continue"
+msgstr "continuar"
+
+#: frontend/src/modals/Context.svelte:37 frontend/src/modals/Context.svelte:41
+#: frontend/src/modals/EntryContextBalances.svelte:25
+msgid "Context"
+msgstr "Contexto"
+
+#: frontend/src/modals/DocumentUpload.svelte:167
+msgid "Upload file(s)"
+msgstr "Enviar ficheiro(s)"
+
+#: frontend/src/modals/DocumentUpload.svelte:169
+msgid "Files"
+msgstr "Ficheiros"
+
+#: frontend/src/modals/DocumentUpload.svelte:184
+msgid "Documents folder"
+msgstr "Pasta de Documentos"
+
+#: frontend/src/modals/DocumentUpload.svelte:195
+#: frontend/src/reports/import/ImportFileUpload.svelte:36
+msgid "Upload"
+msgstr "Enviar"
+
+#: frontend/src/modals/EntryContextBalances.svelte:32
+msgid "Balances before entry"
+msgstr "Saldos antes da entrada"
+
+#: frontend/src/modals/EntryContextBalances.svelte:34
+msgid "Balances after entry"
+msgstr "Saldos depois da entrada"
+
+#: frontend/src/modals/EntryContextLocation.svelte:14
+msgid "Location"
+msgstr "Local"
+
+#: frontend/src/modals/Export.svelte:13
+#: frontend/src/sidebar/AsideContents.svelte:78
+msgid "Export"
+msgstr "Exportar"
+
+#: frontend/src/modals/Export.svelte:15
+msgid "Download currently filtered entries as a Beancount file"
+msgstr "Descarregar entradas filtradas como um ficheiro Beancount"
+
+#: frontend/src/reports/errors/Errors.svelte:24
+#: frontend/src/reports/route.ts:110
+msgid "Error"
+msgstr "Erro"
+
+#: frontend/src/reports/accounts/AccountReport.svelte:52
+msgid "Journal of all entries for this Account and Sub-Accounts"
+msgstr "Jornal de todas as entradas para esta Conta e Subcontas"
+
+#: frontend/src/reports/accounts/AccountReport.svelte:54
+#: frontend/src/reports/accounts/AccountReport.svelte:57
+msgid "Account Journal"
+msgstr "Movimentos de Conta"
+
+#: frontend/src/reports/accounts/AccountReport.svelte:63
+#: frontend/src/reports/accounts/AccountReport.svelte:66
+#: src/fava/json_api.py:802
+msgid "Changes"
+msgstr "Alterações"
+
+#: frontend/src/reports/accounts/AccountReport.svelte:72
+#: frontend/src/reports/accounts/AccountReport.svelte:75
+msgid "Balances"
+msgstr "Saldos"
+
+#: frontend/src/reports/commodities/CommodityTable.svelte:18
+#: frontend/src/reports/documents/Table.svelte:26
+#: frontend/src/reports/events/EventTable.svelte:14
+#: frontend/src/reports/journal/JournalHeaders.svelte:29
+msgid "Date"
+msgstr "Data"
+
+#: frontend/src/reports/commodities/CommodityTable.svelte:19
+#: frontend/src/reports/journal/JournalHeaders.svelte:66
+#: frontend/src/reports/journal/JournalHeaders.svelte:69
+msgid "Price"
+msgstr "Preço"
+
+#: frontend/src/reports/commodities/index.ts:32
+#: frontend/src/sidebar/AsideContents.svelte:49
+msgid "Commodities"
+msgstr "Mercados"
+
+#: frontend/src/reports/documents/Documents.svelte:75
+msgid "Move or rename document"
+msgstr "Mover ou renomear documento"
+
+#: frontend/src/reports/documents/Documents.svelte:80
+#: frontend/src/reports/import/FileList.svelte:114
+msgid "Move"
+msgstr "Mover"
+
+#: frontend/src/reports/documents/Table.svelte:27
+msgid "Name"
+msgstr "Nome"
+
+#: frontend/src/reports/documents/index.ts:19
+#: frontend/src/sidebar/AsideContents.svelte:50
+msgid "Documents"
+msgstr "Documentos"
+
+#: frontend/src/reports/editor/EditorMenu.svelte:42
+#: frontend/src/reports/errors/Errors.svelte:22
+msgid "File"
+msgstr "Arquivo"
+
+#: frontend/src/reports/editor/EditorMenu.svelte:52
+msgid "Edit"
+msgstr "Editar"
+
+#: frontend/src/reports/editor/EditorMenu.svelte:56
+msgid "Align Amounts"
+msgstr "Alinhar Valores"
+
+#: frontend/src/reports/editor/EditorMenu.svelte:62
+msgid "Toggle Comment (selection)"
+msgstr "Alternar Comentário (seleção)"
+
+#: frontend/src/reports/editor/EditorMenu.svelte:68
+msgid "Open all folds"
+msgstr "Abrir todos os nós"
+
+#: frontend/src/reports/editor/EditorMenu.svelte:74
+msgid "Close all folds"
+msgstr "Fechar todos os nós"
+
+#: frontend/src/reports/editor/EditorMenu.svelte:81
+#: frontend/src/reports/options/index.ts:15
+#: frontend/src/sidebar/AsideContents.svelte:80
+msgid "Options"
+msgstr "Opções"
+
+#: frontend/src/reports/editor/index.ts:31
+#: frontend/src/sidebar/AsideContents.svelte:60
+msgid "Editor"
+msgstr "Editor"
+
+#: frontend/src/reports/errors/Errors.svelte:23
+#: frontend/src/reports/import/ExtractEntry.svelte:41
+msgid "Line"
+msgstr "Linha"
+
+#: frontend/src/reports/errors/Errors.svelte:49
+#, python-format
+msgid "Show source %(file)s:%(lineno)s"
+msgstr "Mostrar fonte %(file)s:%(lineno)s"
+
+#: frontend/src/reports/errors/Errors.svelte:78
+msgid "No errors."
+msgstr "Sem erros."
+
+#: frontend/src/reports/errors/index.ts:6
+#: frontend/src/sidebar/AsideContents.svelte:73
+msgid "Errors"
+msgstr "Erros"
+
+#: frontend/src/reports/events/EventTable.svelte:15
+msgid "Description"
+msgstr "Descrição"
+
+#: frontend/src/reports/events/Events.svelte:16
+#: frontend/src/reports/events/index.ts:17
+#: frontend/src/sidebar/AsideContents.svelte:53
+msgid "Events"
+msgstr "Eventos"
+
+#: frontend/src/reports/events/Events.svelte:31
+#, python-format
+msgid "Event: %(type)s"
+msgstr "Evento:%(type)s"
+
+#: frontend/src/reports/events/Events.svelte:37
+msgid "No events."
+msgstr "Nenhuns eventos"
+
+#: frontend/src/reports/help/Help.svelte:11
+msgid "Help pages"
+msgstr "Páginas de ajuda"
+
+#: frontend/src/reports/help/index.ts:35
+#: frontend/src/sidebar/AsideContents.svelte:81
+msgid "Help"
+msgstr "Ajuda"
+
+#: frontend/src/reports/holdings/Holdings.svelte:18
+#: frontend/src/reports/holdings/Holdings.svelte:20
+#: frontend/src/reports/holdings/index.ts:92
+#: frontend/src/sidebar/AsideContents.svelte:48
+msgid "Holdings"
+msgstr "Património"
 
 #: frontend/src/reports/holdings/Holdings.svelte:25
 #: frontend/src/reports/holdings/Holdings.svelte:28
@@ -216,402 +396,349 @@ msgstr "Moeda de custo"
 msgid "Holdings by"
 msgstr "Patrimônio por"
 
-#: frontend/src/stores/accounts.ts:109 src/fava/json_api.py:604
-#: src/fava/json_api.py:624
-msgid "Net Profit"
-msgstr "Lucro líquido"
+#: frontend/src/reports/holdings/Holdings.svelte:45
+#: frontend/src/reports/holdings/Holdings.svelte:49
+msgid "Cost currency"
+msgstr "Moeda de custo"
 
-#: src/fava/json_api.py:610
-msgid "Income"
-msgstr "Rendimento"
+#: frontend/src/reports/holdings/Holdings.svelte:56
+#: frontend/src/reports/query/index.ts:16
+#: frontend/src/reports/statistics/Statistics.svelte:24
+#: frontend/src/sidebar/AsideContents.svelte:34
+msgid "Query"
+msgstr "Consulta"
 
-#: src/fava/json_api.py:616
-msgid "Expenses"
-msgstr "Despesas"
+#: frontend/src/reports/import/Extract.svelte:80
+#: frontend/src/reports/import/index.ts:70
+#: frontend/src/sidebar/AsideContents.svelte:77
+msgid "Import"
+msgstr "Importar"
 
-#: frontend/src/entry-forms/EntryMetadata.svelte:29
-#: frontend/src/reports/options/OptionsTable.svelte:14
-msgid "Key"
-msgstr "Chave"
+#: frontend/src/reports/import/Extract.svelte:83
+msgid "Group by"
+msgstr ""
 
-#: frontend/src/entry-forms/EntryMetadata.svelte:39
-#: frontend/src/reports/options/OptionsTable.svelte:15
-msgid "Value"
+#: frontend/src/reports/import/Extract.svelte:85
+#, fuzzy
+#| msgid "Statistics"
+msgid "Status"
+msgstr "Estatísticas"
+
+#: frontend/src/reports/import/Extract.svelte:86
+#: frontend/src/reports/import/group.ts:17
+#, fuzzy
+#| msgid "Account"
+msgid "Accounts"
+msgstr "Conta"
+
+#: frontend/src/reports/import/Extract.svelte:98
+msgid "Regroup"
+msgstr ""
+
+#: frontend/src/reports/import/Extract.svelte:112
+#, python-format
+msgid "%(count)s (%(to_import)s to import)"
+msgstr ""
+
+#: frontend/src/reports/import/ExtractEntry.svelte:29
+msgid "ignore duplicate"
+msgstr "ignorar duplicado"
+
+#: frontend/src/reports/import/ExtractEntry.svelte:40
+msgid "Source"
+msgstr "Fonte"
+
+#: frontend/src/reports/import/FileList.svelte:44
+msgid "Delete this file?"
+msgstr "Apagar este ficheiro?"
+
+#: frontend/src/reports/import/FileList.svelte:127
+msgid "Continue"
+msgstr "Continuar"
+
+#: frontend/src/reports/import/FileList.svelte:127
+msgid "Extract"
+msgstr "Extrair"
+
+#: frontend/src/reports/import/FileList.svelte:136
+msgid "Clear"
+msgstr "Recomeçar"
+
+#: frontend/src/reports/import/Import.svelte:172
+msgid "No files were found for import."
+msgstr "Nenhum ficheiro encontrado para importar."
+
+#: frontend/src/reports/import/Import.svelte:175
+msgid "Importable Files"
+msgstr "Ficheiros Importáveis"
+
+#: frontend/src/reports/import/Import.svelte:187
+msgid "Non-importable Files"
+msgstr "Ficheiros não importantes"
+
+#: frontend/src/reports/import/ImportFileUpload.svelte:34
+msgid "Upload files for import"
+msgstr "Enviar ficheiros para importação"
+
+#: frontend/src/reports/import/group.ts:10
+#, fuzzy
+#| msgid "ignore duplicate"
+msgid "Duplicates"
+msgstr "ignorar duplicado"
+
+#: frontend/src/reports/import/group.ts:10
+#: frontend/src/reports/import/group.ts:38
+#, fuzzy
+#| msgid "Import"
+msgid "To import"
+msgstr "Importar"
+
+#: frontend/src/reports/journal/JournalFilters.svelte:8
+#, python-format
+msgid "Toggle %(type)s entries"
+msgstr "Alternar entradas %(type)s"
+
+#: frontend/src/reports/journal/JournalFilters.svelte:25
+msgid "Cleared transactions"
+msgstr "Transações confirmadas"
+
+#: frontend/src/reports/journal/JournalFilters.svelte:26
+msgid "Pending transactions"
+msgstr "Transações pendentes"
+
+#: frontend/src/reports/journal/JournalFilters.svelte:27
+msgid "Other transactions"
+msgstr "Outras transações"
+
+#: frontend/src/reports/journal/JournalFilters.svelte:34
+msgid "Documents with a #discovered tag"
+msgstr "Documentos com uma tag #discovered"
+
+#: frontend/src/reports/journal/JournalFilters.svelte:38
+msgid "Documents with a #linked tag"
+msgstr "Documentos com uma tag #linked"
+
+#: frontend/src/reports/journal/JournalFilters.svelte:42
+msgid "Budget entries"
+msgstr "Entradas do Orçamento"
+
+#: frontend/src/reports/journal/JournalFilters.svelte:43
+msgid "Metadata"
+msgstr "Metadado"
+
+#: frontend/src/reports/journal/JournalFilters.svelte:43
+msgid "Toggle metadata"
+msgstr "Alternar exibição metadado"
+
+#: frontend/src/reports/journal/JournalFilters.svelte:44
+msgid "Toggle postings"
+msgstr "Alternar exibição lançamentos"
+
+#: frontend/src/reports/journal/JournalHeaders.svelte:40
+msgid "F"
+msgstr "F"
+
+#: frontend/src/reports/journal/JournalHeaders.svelte:64
+#: frontend/src/reports/journal/JournalHeaders.svelte:68
+msgid "Cost"
+msgstr "Custo"
+
+#: frontend/src/reports/journal/JournalHeaders.svelte:64
+msgid "Change"
 msgstr "Valor"
+
+#: frontend/src/reports/journal/index.ts:59
+#: frontend/src/sidebar/AsideContents.svelte:33
+msgid "Journal"
+msgstr "Movimentos"
+
+#: frontend/src/reports/options/Options.svelte:13
+msgid "Color scheme"
+msgstr "Esquema de cores"
+
+#: frontend/src/reports/options/Options.svelte:20
+msgid "Fava options"
+msgstr "Opções do Fava"
+
+#: frontend/src/reports/options/Options.svelte:21
+msgid "help"
+msgstr "ajuda"
+
+#: frontend/src/reports/options/Options.svelte:25
+msgid "Beancount options"
+msgstr "Opções do Beancount"
+
+#: frontend/src/reports/query/QueryEditor.svelte:21
+#, fuzzy
+#| msgid "...enter a BQL query. 'help' to list available commands."
+msgid "…enter a BQL query. 'help' to list available commands."
+msgstr "...digitar uma consulta BQL. 'ajuda' para listar comandos possíveis."
+
+#: frontend/src/reports/query/QueryEditor.svelte:40
+msgid "Submit"
+msgstr "Enviar"
 
 #: frontend/src/reports/query/QueryLinks.svelte:21
 msgid "Download as"
 msgstr "Guardar como"
 
-#: src/fava/templates/statistics.html:12
-msgid "Postings per Account"
-msgstr "Lançamentos por Conta"
-
-#: src/fava/templates/statistics.html:80
-msgid "Total"
-msgstr "Total"
-
-#: src/fava/templates/statistics.html:20
-msgid "Update Activity"
-msgstr "Atualizações"
-
-#: src/fava/templates/statistics.html:21
-msgid "Click to copy balance directives for accounts (except green ones) to the clipboard."
-msgstr "Clique para copiar os saldos de conta (exceto aqueles em verde) para a área de transferência."
-
-#: src/fava/templates/statistics.html:22
-msgid "Copy balance directives"
-msgstr "Copiar saldos de conta"
-
-#: src/fava/templates/statistics.html:29
-msgid "Last Entry"
-msgstr "Última Entrada"
-
-#: src/fava/templates/statistics.html:62
-msgid "Entries per Type"
-msgstr "Entradas por Tipo"
-
-#: src/fava/templates/statistics.html:66
+#: frontend/src/reports/statistics/EntriesByType.svelte:14
 msgid "Type"
 msgstr "Tipo"
 
-#: src/fava/templates/statistics.html:67
+#: frontend/src/reports/statistics/EntriesByType.svelte:15
 msgid "# Entries"
 msgstr "# Entradas"
 
-#: frontend/src/entry-forms/Transaction.svelte:125
-#: frontend/src/entry-forms/Transaction.svelte:128
-#: src/fava/templates/_journal_table.html:50
-msgid "Narration"
-msgstr "Descrição"
+#: frontend/src/reports/statistics/EntriesByType.svelte:41
+msgid "Total"
+msgstr "Total"
 
-#: frontend/src/entry-forms/Balance.svelte:44
-msgid "Number"
-msgstr "Número"
+#: frontend/src/reports/statistics/Statistics.svelte:22
+msgid "Postings per Account"
+msgstr "Lançamentos por Conta"
 
-#: frontend/src/reports/import/Extract.svelte:58
-#: frontend/src/reports/import/index.ts:59
-msgid "Import"
-msgstr "Importar"
+#: frontend/src/reports/statistics/Statistics.svelte:32
+msgid "Update Activity"
+msgstr "Atualizações"
 
-#: frontend/src/journal/JournalFilters.svelte:42
-msgid "Budget entries"
-msgstr "Entradas do Orçamento"
+#: frontend/src/reports/statistics/Statistics.svelte:35
+msgid ""
+"Click to copy balance directives for accounts (except green ones) to the "
+"clipboard."
+msgstr ""
+"Clique para copiar os saldos de conta (exceto aqueles em verde) para a área "
+"de transferência."
 
-#: frontend/src/reports/import/Extract.svelte:121
-msgid "Source"
-msgstr "Fonte"
+#: frontend/src/reports/statistics/Statistics.svelte:40
+msgid "Copy balance directives"
+msgstr "Copiar saldos de conta"
 
-#: frontend/src/reports/import/FileList.svelte:94
-msgid "Extract"
-msgstr "Extrair"
+#: frontend/src/reports/statistics/Statistics.svelte:47
+msgid "Entries per Type"
+msgstr "Entradas por Tipo"
 
-#: frontend/src/reports/query/QueryEditor.svelte:19
-msgid "...enter a BQL query. 'help' to list available commands."
-msgstr "...digitar uma consulta BQL. 'ajuda' para listar comandos possíveis."
+#: frontend/src/reports/statistics/UpdateActivity.svelte:36
+msgid "Last Entry"
+msgstr "Última Entrada"
 
-#: frontend/src/journal/JournalFilters.svelte:43
-msgid "Metadata"
-msgstr "Metadado"
+#: frontend/src/reports/statistics/index.ts:42
+#: frontend/src/sidebar/AsideContents.svelte:57
+msgid "Statistics"
+msgstr "Estatísticas"
 
-#: frontend/src/entry-forms/AddMetadataButton.svelte:19
-#: frontend/src/entry-forms/EntryMetadata.svelte:52
-msgid "Add metadata"
-msgstr "Adicionar metadado"
+#: frontend/src/reports/tree_reports/index.ts:38
+#: frontend/src/sidebar/AsideContents.svelte:30
+msgid "Income Statement"
+msgstr "Declaração de Rendimentos"
 
-#: frontend/src/entry-forms/Note.svelte:28
-#: frontend/src/modals/AddEntry.svelte:16
-msgid "Note"
-msgstr "Nota"
+#: frontend/src/reports/tree_reports/index.ts:49
+#: frontend/src/sidebar/AsideContents.svelte:31
+msgid "Balance Sheet"
+msgstr "Balanço"
 
-#: frontend/src/modals/EntryContext.svelte:17
-msgid "Location"
-msgstr "Local"
+#: frontend/src/reports/tree_reports/index.ts:63
+#: frontend/src/sidebar/AsideContents.svelte:32
+msgid "Trial Balance"
+msgstr "Balancete"
 
-#: frontend/src/modals/Context.svelte:39
-#: frontend/src/modals/EntryContext.svelte:28
-msgid "Context"
-msgstr "Contexto"
+#: frontend/src/sidebar/AccountSelector.svelte:24
+msgid "Go to account"
+msgstr "Ir para conta"
 
-#: frontend/src/modals/EntryContext.svelte:34
-msgid "Balances before entry"
+#: frontend/src/sidebar/AsideContents.svelte:64
+msgid "Add Journal Entry"
+msgstr "Adicionar Entrada de Journal"
+
+#: frontend/src/sidebar/AsideContents.svelte:85
+msgid "Show keyboard shortcuts"
 msgstr ""
 
-#: frontend/src/modals/EntryContext.svelte:54
-msgid "Balances after entry"
+#: frontend/src/sidebar/FilterForm.svelte:41
+msgid "Time"
+msgstr "Data"
+
+#: frontend/src/sidebar/FilterForm.svelte:63
+msgid "Filter by tag, payee, …"
 msgstr ""
 
-#: frontend/src/journal/JournalFilters.svelte:25
-msgid "Cleared transactions"
-msgstr ""
+#: frontend/src/stores/accounts.ts:113 src/fava/json_api.py:697
+#: src/fava/json_api.py:718
+msgid "Net Profit"
+msgstr "Lucro líquido"
 
-#: frontend/src/journal/JournalFilters.svelte:26
-msgid "Pending transactions"
-msgstr ""
-
-#: frontend/src/journal/JournalFilters.svelte:27
-msgid "Other transactions"
-msgstr ""
-
-#: frontend/src/journal/JournalFilters.svelte:34
-msgid "Documents with a #discovered tag"
-msgstr ""
-
-#: frontend/src/entry-forms/Transaction.svelte:155
-#: frontend/src/journal/JournalFilters.svelte:44
-msgid "Postings"
-msgstr ""
-
-#: frontend/src/modals/DocumentUpload.svelte:48
-msgid "Upload file(s)"
-msgstr ""
-
-#: frontend/src/modals/DocumentUpload.svelte:70
-#: frontend/src/reports/import/ImportFileUpload.svelte:35
-msgid "Upload"
-msgstr ""
-
-#: frontend/src/reports/editor/EditorMenu.svelte:57
-msgid "Align Amounts"
-msgstr ""
-
-#: frontend/src/reports/editor/EditorMenu.svelte:63
-msgid "Toggle Comment (selection)"
-msgstr ""
-
-#: frontend/src/reports/editor/EditorMenu.svelte:69
-msgid "Open all folds"
-msgstr ""
-
-#: frontend/src/reports/editor/EditorMenu.svelte:75
-msgid "Close all folds"
-msgstr ""
-
-#: frontend/src/reports/options/Options.svelte:20
-msgid "Fava options"
-msgstr ""
-
-#: frontend/src/reports/options/Options.svelte:21
-msgid "help"
-msgstr ""
-
-#: frontend/src/reports/options/Options.svelte:25
-msgid "Beancount options"
-msgstr ""
-
-#: frontend/src/reports/query/QueryEditor.svelte:38
-msgid "Submit"
-msgstr ""
-
-#: frontend/src/tree-table/AccountCellHeader.svelte:23
-msgid "Hold Shift while clicking to expand all children.\n"
-"Hold Ctrl or Cmd while clicking to expand one level."
-msgstr ""
-
-#: frontend/src/modals/Export.svelte:13
-msgid "Export"
-msgstr ""
-
-#: frontend/src/sidebar/FilterForm.svelte:104
-msgid "Filter by tag, payee, ..."
-msgstr ""
-
-#: frontend/src/modals/Export.svelte:15
-msgid "Download currently filtered entries as a Beancount file"
-msgstr ""
-
-#: frontend/src/lib/interval.ts:22 src/fava/util/date.py:123
-msgid "Yearly"
-msgstr ""
-
-#: frontend/src/lib/interval.ts:23 src/fava/util/date.py:143
-msgid "Quarterly"
-msgstr ""
-
-#: frontend/src/lib/interval.ts:24 src/fava/util/date.py:169
-msgid "Monthly"
-msgstr ""
-
-#: frontend/src/lib/interval.ts:25 src/fava/util/date.py:191
-msgid "Weekly"
-msgstr ""
-
-#: frontend/src/lib/interval.ts:26 src/fava/util/date.py:215
-msgid "Daily"
-msgstr ""
-
-#: frontend/src/reports/editor/EditorMenu.svelte:55
-msgid "Edit"
-msgstr ""
-
-#: frontend/src/entry-forms/Posting.svelte:101
-msgid "Amount"
-msgstr ""
-
-#: frontend/src/journal/JournalFilters.svelte:38
-msgid "Documents with a #linked tag"
-msgstr ""
-
-#: frontend/src/charts/ConversionAndInterval.svelte:12
-msgid "At Cost"
-msgstr ""
-
-#: frontend/src/charts/ConversionAndInterval.svelte:14
-msgid "At Market Value"
-msgstr ""
-
-#: frontend/src/charts/ConversionAndInterval.svelte:16
-#: src/fava/templates/_journal_table.html:51
-msgid "Units"
-msgstr ""
-
-#: frontend/src/stores/chart.ts:28
+#: frontend/src/stores/chart.ts:26
 msgid "Treemap"
 msgstr ""
 
-#: frontend/src/stores/chart.ts:29
+#: frontend/src/stores/chart.ts:27
 msgid "Sunburst"
 msgstr ""
 
-#: frontend/src/entry-forms/AccountInput.svelte:32
-msgid "Should be one of the declared accounts"
-msgstr ""
-
-#: frontend/src/charts/ChartSwitcher.svelte:25
-#: frontend/src/reports/import/Extract.svelte:101
-msgid "Previous"
-msgstr ""
-
-#: frontend/src/charts/ChartSwitcher.svelte:32
-#: frontend/src/reports/import/Extract.svelte:106
-msgid "Next"
-msgstr ""
-
-#: frontend/src/modals/AddEntry.svelte:14
-msgid "Transaction"
-msgstr ""
-
-#: frontend/src/modals/AddEntry.svelte:43
-msgid "Add"
-msgstr ""
-
-#: frontend/src/reports/documents/Documents.svelte:75
-msgid "Move or rename document"
-msgstr ""
-
-#: frontend/src/reports/documents/Table.svelte:27
-msgid "Name"
-msgstr ""
-
-#: frontend/src/reports/documents/index.ts:19
-#: frontend/src/sidebar/AsideContents.svelte:47
-msgid "Documents"
-msgstr ""
-
-#: frontend/src/editor/DeleteButton.svelte:11
-#: frontend/src/editor/DeleteButton.svelte:14
-#: frontend/src/reports/import/FileList.svelte:47
-msgid "Delete"
-msgstr ""
-
-#: frontend/src/stores/chart.ts:43
-msgid "Line chart"
-msgstr ""
-
-#: frontend/src/stores/chart.ts:44
-msgid "Area chart"
-msgstr ""
-
-#: frontend/src/reports/import/FileList.svelte:94
-msgid "Continue"
-msgstr ""
-
-#: frontend/src/reports/import/FileList.svelte:103
-msgid "Clear"
-msgstr ""
-
-#: frontend/src/sidebar/AccountSelector.svelte:22
-msgid "Go to account"
-msgstr ""
-
-#: frontend/src/reports/import/Import.svelte:69
-msgid "Delete this file?"
-msgstr ""
-
-#: frontend/src/reports/import/Import.svelte:134
-msgid "No files were found for import."
-msgstr ""
-
-#: frontend/src/journal/JournalFilters.svelte:8
-msgid "Toggle %(type)s entries"
-msgstr ""
-
-#: frontend/src/charts/ConversionAndInterval.svelte:18
-msgid "Converted to %(currency)s"
-msgstr ""
-
-#: frontend/src/stores/chart.ts:57
-msgid "Stacked Bars"
-msgstr ""
-
-#: frontend/src/stores/chart.ts:58
-msgid "Single Bars"
-msgstr ""
-
-#: frontend/src/charts/HierarchyContainer.svelte:33
-msgid "Chart is empty."
-msgstr ""
-
-#: frontend/src/journal/JournalFilters.svelte:43
-msgid "Toggle metadata"
-msgstr ""
-
-#: frontend/src/journal/JournalFilters.svelte:44
-msgid "Toggle postings"
-msgstr ""
-
-#: src/fava/internal_api.py:223
-msgid "Net Worth"
-msgstr ""
-
-#: src/fava/internal_api.py:172
-msgid "Account Balance"
-msgstr ""
-
-#: frontend/src/editor/SliceEditor.svelte:96
-msgid "reload"
-msgstr ""
-
-#: frontend/src/modals/AddEntry.svelte:64
-msgid "continue"
-msgstr ""
-
-#: frontend/src/editor/DeleteButton.svelte:11
-msgid "Deleting..."
-msgstr ""
-
-#: frontend/src/sidebar/AsideContents.svelte:61
-msgid "Add Journal Entry"
-msgstr ""
-
-#: frontend/src/reports/documents/Documents.svelte:80
-#: frontend/src/reports/import/FileList.svelte:83
-msgid "Move"
-msgstr ""
-
-#: frontend/src/reports/import/Extract.svelte:76
-msgid "ignore duplicate"
-msgstr ""
-
-#: frontend/src/reports/import/ImportFileUpload.svelte:33
-msgid "Upload files for import"
-msgstr ""
-
-#: frontend/src/reports/options/Options.svelte:13
-msgid "Color scheme"
-msgstr ""
-
-#: frontend/src/stores/chart.ts:30
+#: frontend/src/stores/chart.ts:28
 msgid "Icicle"
 msgstr ""
 
+#: frontend/src/stores/chart.ts:41
+msgid "Line chart"
+msgstr "Gráfico de Linhas"
+
+#: frontend/src/stores/chart.ts:42
+msgid "Area chart"
+msgstr "Gráfico de Área"
+
+#: frontend/src/stores/chart.ts:55
+msgid "Stacked Bars"
+msgstr "Barras empilhadas"
+
+#: frontend/src/stores/chart.ts:56
+msgid "Single Bars"
+msgstr "Barras simples"
+
+#: frontend/src/stores/color_scheme.ts:15
+msgid "System"
+msgstr "Sistema"
+
+#: frontend/src/stores/color_scheme.ts:16
+msgid "Dark"
+msgstr "Escuro"
+
+#: frontend/src/stores/color_scheme.ts:17
+msgid "Light"
+msgstr "Claro"
+
+#: frontend/src/tree-table/AccountCellHeader.svelte:23
+msgid ""
+"Hold Shift while clicking to expand all children.\n"
+"Hold Ctrl or Cmd while clicking to expand one level."
+msgstr ""
+"Segure Shift enquanto clica para expandir todos os subnós. \n"
+"Segure Ctrl ou Cmd enquanto clica para expandir apenas o primeiro nível."
+
+#: frontend/src/tree-table/AccountCellHeader.svelte:34
+msgid "Expand all accounts"
+msgstr "Expandir todas as contas"
+
+#: frontend/src/tree-table/AccountCellHeader.svelte:39
+msgid "Expand all"
+msgstr "Expandir tudo"
+
+#: frontend/src/tree-table/TreeTable.svelte:41
+msgid "Other"
+msgstr "Outro"
+
+#: src/fava/internal_api.py:176
+msgid "Account Balance"
+msgstr "Saldo da Conta"
+
+#: src/fava/internal_api.py:228
+msgid "Net Worth"
+msgstr "Patrimônio Líquido"
+
+#: src/fava/json_api.py:704
+msgid "Income"
+msgstr "Rendimento"
+
+#: src/fava/json_api.py:711
+msgid "Expenses"
+msgstr "Despesas"

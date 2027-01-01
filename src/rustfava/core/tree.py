@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
 from operator import attrgetter
 from typing import TYPE_CHECKING
+
+from msgspec import Struct
 
 from rustfava.beans.abc import Open
 from rustfava.beans.account import parent as account_parent
@@ -15,7 +16,7 @@ from rustfava.core.conversion import AT_VALUE
 from rustfava.core.inventory import CounterInventory
 
 if TYPE_CHECKING:  # pragma: no cover
-    import datetime
+    import datetime as dt
     from collections.abc import Iterable
     from collections.abc import Sequence
 
@@ -28,8 +29,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from rustfava.core.inventory import SimpleCounterInventory
 
 
-@dataclass(frozen=True)
-class SerialisedTreeNode:
+class SerialisedTreeNode(Struct, frozen=True, omit_defaults=True):
     """A serialised TreeNode."""
 
     account: str
@@ -62,7 +62,7 @@ class TreeNode:
         self,
         conversion: Conversion,
         prices: RustfavaPriceMap,
-        end: datetime.date | None,
+        end: dt.date | None,
         *,
         with_cost: bool = False,
     ) -> SerialisedTreeNode:
@@ -178,7 +178,7 @@ class Tree(dict[str, TreeNode]):
         name: str,
         *,
         insert: bool = False,
-    ) -> TreeNode:
+    ) -> TreeNode:  # ty:ignore[incompatible-method-override]
         """Get an account.
 
         Args:
@@ -224,13 +224,11 @@ class Tree(dict[str, TreeNode]):
 
         return net_profit.get(account_name)
 
-    def cap(self, options: BeancountOptions, unrealized_account: str) -> None:
+    def cap(self, options: BeancountOptions) -> None:
         """Transfer Income and Expenses, add conversions and unrealized gains.
 
         Args:
             options: The Beancount options.
-            unrealized_account: The name of the account to post unrealized
-                gains to (as a subaccount of Equity).
         """
         equity = options["name_equity"]
         conversions = CounterInventory(
@@ -248,10 +246,11 @@ class Tree(dict[str, TreeNode]):
             conversions,
         )
 
+        unrealized_gains = -self.get("").balance_children
         # Insert unrealized gains.
         self.insert(
-            equity + ":" + unrealized_account,
-            -self.get("").balance_children,
+            equity + ":" + options["account_unrealized_gains"],
+            unrealized_gains,
         )
 
         # Transfer Income and Expenses

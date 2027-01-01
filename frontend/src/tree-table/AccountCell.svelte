@@ -4,7 +4,8 @@
 -->
 <script lang="ts">
   import type { AccountTreeNode } from "../charts/hierarchy.ts";
-  import { urlForAccount } from "../helpers.ts";
+  import { url_for_account } from "../helpers.ts";
+  import { _, format } from "../i18n.ts";
   import { leaf } from "../lib/account.ts";
   import AccountIndicator from "../sidebar/AccountIndicator.svelte";
   import { toggle_account, toggled_accounts } from "../stores/accounts.ts";
@@ -25,6 +26,8 @@
     <button
       type="button"
       class="unset"
+      aria-label={format(_("Toggle %(name)s"), { name: account })}
+      aria-expanded={!is_toggled}
       onclick={(event) => {
         toggle_account(account, event);
       }}
@@ -32,7 +35,7 @@
       {is_toggled ? "▸" : "▾"}
     </button>
   {/if}
-  <a href={$urlForAccount(account)} class="account">
+  <a href={$url_for_account(account)} class="account">
     {leaf(account)}
   </a>
   <AccountIndicator {account} small />

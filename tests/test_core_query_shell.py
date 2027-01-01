@@ -60,7 +60,10 @@ def test_text_queries(
     assert run_text_query(".help exit") == noop_doc
     snapshot(run_text_query(".explain select date, balance")[:100])
 
-    assert run_text_query(".run") == "custom_query\ncustom query with space"
+    assert (
+        run_text_query(".run")
+        == "custom_query\ncustom query with space\nassets by quarter"
+    )
 
 
 def test_query_balances(
@@ -68,7 +71,7 @@ def test_query_balances(
 ) -> None:
     assert isinstance(run_query(".run custom_query"), QueryResultTable)
     bal = run_query("balances")
-    snapshot(bal)
+    snapshot(bal, json=True)
     assert run_query(".run custom_query") == bal
     assert run_query(".run 'custom query with space'") == bal
 

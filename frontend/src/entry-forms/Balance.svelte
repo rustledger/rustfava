@@ -1,5 +1,5 @@
 <script lang="ts">
-  import AutocompleteInput from "../AutocompleteInput.svelte";
+  import AutocompleteInput from "../components/AutocompleteInput.svelte";
   import type { Balance, EntryMetadata } from "../entries/index.ts";
   import { _ } from "../i18n.ts";
   import { currencies } from "../stores/index.ts";
@@ -14,65 +14,57 @@
   let { entry = $bindable() }: Props = $props();
 </script>
 
-<div class="flex-column">
-  <div class="flex-row">
-    <input
-      type="date"
-      bind:value={
-        () => entry.date,
-        (date: string) => {
-          entry = entry.set("date", date);
-        }
+<div class="flex-row">
+  <input
+    type="date"
+    bind:value={
+      () => entry.date,
+      (date: string) => {
+        entry = entry.set("date", date);
       }
-      required
-    />
-    <h4>{_("Balance")}</h4>
-    <AccountInput
-      bind:value={
-        () => entry.account,
-        (account: string) => {
-          entry = entry.set("account", account);
-        }
+    }
+    required
+  />
+  <h4>{_("Balance")}</h4>
+  <AccountInput
+    bind:value={
+      () => entry.account,
+      (account: string) => {
+        entry = entry.set("account", account);
       }
-      date={entry.date}
-      required
-      --autocomplete-wrapper-flex="1"
-    />
-    <input
-      type="tel"
-      pattern="-?[0-9.,]*"
-      placeholder={_("Number")}
-      size={10}
-      bind:value={
-        () => entry.amount.number,
-        (number: string) => {
-          entry = entry.set("amount", entry.amount.set_number(number));
-        }
+    }
+    date={entry.date}
+    required
+    --autocomplete-wrapper-flex="1"
+  />
+  <input
+    type="text"
+    inputmode="numeric"
+    pattern="-?[0-9.,]*"
+    placeholder={_("Number")}
+    size={10}
+    bind:value={
+      () => entry.amount.number,
+      (number: string) => {
+        entry = entry.set("amount", entry.amount.set_number(number));
       }
-      required
-    />
-    <AutocompleteInput
-      placeholder={_("Currency")}
-      suggestions={$currencies}
-      bind:value={
-        () => entry.amount.currency,
-        (currency: string) => {
-          entry = entry.set("amount", entry.amount.set_currency(currency));
-        }
+    }
+    required
+  />
+  <AutocompleteInput
+    placeholder={_("Currency")}
+    suggestions={$currencies}
+    pattern="[A-Z]([A-Z0-9'._\-]*[A-Z0-9])?|\/[A-Z0-9'._\-]*[A-Z]([A-Z0-9'._\-]*[A-Z0-9])?"
+    bind:value={
+      () => entry.amount.currency,
+      (currency: string) => {
+        entry = entry.set("amount", entry.amount.set_currency(currency));
       }
-      required
-      --autocomplete-wrapper-flex="0 6em"
-    />
-    <AddMetadataButton
-      bind:meta={
-        () => entry.meta,
-        (meta: EntryMetadata) => {
-          entry = entry.set("meta", meta);
-        }
-      }
-    />
-  </div>
-  <EntryMetadataSvelte
+    }
+    required
+    --autocomplete-wrapper-flex="0 6em"
+  />
+  <AddMetadataButton
     bind:meta={
       () => entry.meta,
       (meta: EntryMetadata) => {
@@ -81,3 +73,11 @@
     }
   />
 </div>
+<EntryMetadataSvelte
+  bind:meta={
+    () => entry.meta,
+    (meta: EntryMetadata) => {
+      entry = entry.set("meta", meta);
+    }
+  }
+/>

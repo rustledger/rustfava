@@ -1,27 +1,27 @@
 <script lang="ts">
-  import { keyboardShortcut } from "../keyboard-shortcuts.ts";
+  import { keyboard_shortcut } from "../keyboard-shortcuts.ts";
   import { router } from "../router.ts";
-  import { ledgerData } from "../stores/index.ts";
+  import { ledger_data } from "../stores/index.ts";
   import { ledger_title } from "../stores/options.ts";
   import FilterForm from "./FilterForm.svelte";
   import HeaderIcon from "./HeaderIcon.svelte";
-  import { has_changes } from "./page-title.ts";
   import PageTitle from "./PageTitle.svelte";
+  import { has_changes } from "./page-title.ts";
 
-  let other_ledgers = $derived($ledgerData.other_ledgers);
+  let other_ledgers = $derived($ledger_data.other_ledgers);
   let has_dropdown = $derived(other_ledgers.length);
 </script>
 
 <header>
   <HeaderIcon />
   <h1>
-    {$ledger_title}{#if has_dropdown}&nbsp;▾{/if}<PageTitle />
+    <span class={{ dropdown: has_dropdown }}>{$ledger_title}</span><PageTitle />
     {#if has_dropdown}
       <div class="beancount-files">
         <ul>
           {#each other_ledgers as [name, url] (url)}
             <li>
-              <a href={url} data-remote>{name}</a>
+              <a href={url}>{name}</a>
             </li>
           {/each}
         </ul>
@@ -32,7 +32,7 @@
     type="button"
     hidden={!$has_changes}
     class="reload-page"
-    {@attach keyboardShortcut("r")}
+    {@attach keyboard_shortcut("r")}
     onclick={router.reload}
   >
     &#8635;
@@ -78,6 +78,10 @@
     display: block;
     padding: 8px 12px 8px 28px;
     cursor: pointer;
+  }
+
+  .dropdown::after {
+    content: "\00a0▾" / "";
   }
 
   h1:hover .beancount-files {

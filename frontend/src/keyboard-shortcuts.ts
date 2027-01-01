@@ -1,60 +1,12 @@
 import type { Attachment } from "svelte/attachments";
 
 /**
- * Add a tooltip showing the keyboard shortcut over the target element.
- * @param target - The target element to show the tooltip on.
- * @returns A function to remove event handler.
- */
-function showTooltip(target: HTMLElement, description: string): () => void {
-  const { hidden } = target;
-  if (hidden === true) {
-    target.hidden = false;
-  }
-  const tooltip = document.createElement("div");
-  tooltip.className = "keyboard-tooltip";
-  tooltip.textContent = description;
-  document.body.appendChild(tooltip);
-  const targetRect = target.getBoundingClientRect();
-  // Padded 10px to the left if there is space or centered otherwise
-  const left =
-    targetRect.left +
-    Math.min((target.offsetWidth - tooltip.offsetWidth) / 2, 10);
-  const top = targetRect.top + (target.offsetHeight - tooltip.offsetHeight) / 2;
-  tooltip.style.left = `${left.toString()}px`;
-  tooltip.style.top = `${(top + window.scrollY).toString()}px`;
-  return () => {
-    tooltip.remove();
-    if (hidden === true) {
-      target.hidden = true;
-    }
-  };
-}
-
-/**
- * Show all keyboard shortcut tooltips.
- */
-function showTooltips(): () => void {
-  const removes: (() => void)[] = [];
-  document.querySelectorAll("[data-key]").forEach((el) => {
-    const key = el.getAttribute("data-key");
-    if (el instanceof HTMLElement && key != null) {
-      removes.push(showTooltip(el, key));
-    }
-  });
-  return () => {
-    removes.forEach((r) => {
-      r();
-    });
-  };
-}
-
-/**
  * Ignore events originating from editable elements.
  * @param element - The element to check.
  * @returns true if the element is one of input/select/textarea or a
  *          contentEditable element.
  */
-function isEditableElement(element: EventTarget | null): boolean {
+function is_editable_element(element: EventTarget | null): boolean {
   return (
     element instanceof HTMLElement &&
     (element instanceof HTMLInputElement ||
@@ -102,9 +54,27 @@ type KeyCombo =
   | `${"d" | "f" | "g" | "s" | "t"} ${Letter}`;
 /** A handler function or an element to click. */
 type KeyboardShortcutAction = ((event: KeyboardEvent) => void) | HTMLElement;
-const keyboardShortcuts = new Map<string, KeyboardShortcutAction>();
-// The last typed character to check for sequences of two keys.
-let lastChar = "";
+/** The currently active keyboard shortcuts */
+const SHORTCUTS = new Map<string, KeyboardShortcutAction>();
+/** The last typed character to check for sequences of two keys. */
+let last_char = "";
+
+/**
+ * Normalise an event key, including modifiers, e.g. `Control+Enter`
+ */
+export function normalise_key(event: KeyboardEvent): string {
+  let key = event.key;
+  if (event.metaKey) {
+    key = `Meta+${key}`;
+  }
+  if (event.altKey) {
+    key = `Alt+${key}`;
+  }
+  if (event.ctrlKey) {
+    key = `Control+${key}`;
+  }
+  return key;
+}
 
 /**
  * Handle a `keydown` event on the document.
@@ -112,23 +82,13 @@ let lastChar = "";
  * Dispatch to the relevant handler.
  */
 function keydown(event: KeyboardEvent): void {
-  if (isEditableElement(event.target)) {
+  if (is_editable_element(event.target)) {
     // ignore events in editable elements.
     return;
   }
-  let eventKey = event.key;
-  if (event.metaKey) {
-    eventKey = `Meta+${eventKey}`;
-  }
-  if (event.altKey) {
-    eventKey = `Alt+${eventKey}`;
-  }
-  if (event.ctrlKey) {
-    eventKey = `Control+${eventKey}`;
-  }
-  const lastTwoKeys = `${lastChar} ${eventKey}`;
-  const handler =
-    keyboardShortcuts.get(lastTwoKeys) ?? keyboardShortcuts.get(eventKey);
+  const event_key = normalise_key(event);
+  const last_two_keys = `${last_char} ${event_key}`;
+  const handler = SHORTCUTS.get(last_two_keys) ?? SHORTCUTS.get(event_key);
   if (handler) {
     if (handler instanceof HTMLInputElement) {
       event.preventDefault();
@@ -141,41 +101,41 @@ function keydown(event: KeyboardEvent): void {
     }
   }
   if (event.key !== "Alt" && event.key !== "Control" && event.key !== "Shift") {
-    lastChar = eventKey;
+    last_char = event_key;
   }
 }
 
 /** A type to specify a platform-dependent keyboard shortcut. */
 export type KeySpec =
-  | KeyCombo
-  | { key: KeyCombo; mac?: KeyCombo; note?: string };
+  KeyCombo | { key: KeyCombo; mac?: KeyCombo; note?: string };
 
-const isMac =
-  // This still seems to be the least bad way to check whether we are running on macOS or iOS
+// This still seems to be the least bad way to check whether we are running on macOS or iOS
+const is_mac =
   navigator.platform.startsWith("Mac") || navigator.platform === "iPhone";
 
-export const modKey = isMac ? "Cmd" : "Ctrl";
+/** The modifier key for the current platform - `Cmd` on Mac or iOS, `Ctrl` otherwise */
+export const MOD_KEY = is_mac ? "Cmd" : "Ctrl";
 
 /**
  * Get the keyboard key specifier string for the current platform.
  * @param spec - The key spec.
  */
-function getKeySpecKey(spec: KeySpec): KeyCombo {
+function get_key_spec_key(spec: KeySpec): KeyCombo {
   if (typeof spec === "string") {
     return spec;
   }
-  return isMac ? (spec.mac ?? spec.key) : spec.key;
+  return is_mac ? (spec.mac ?? spec.key) : spec.key;
 }
 
 /**
  * Get the keyboard key description.
  * @param spec - The key spec.
  */
-function getKeySpecDescription(spec: KeySpec): string {
+function get_key_spec_description(spec: KeySpec): string {
   if (typeof spec === "string") {
     return spec;
   }
-  const key = isMac ? (spec.mac ?? spec.key) : spec.key;
+  const key = is_mac ? (spec.mac ?? spec.key) : spec.key;
   return spec.note != null ? `${key} - ${spec.note}` : key;
 }
 
@@ -185,18 +145,18 @@ function getKeySpecDescription(spec: KeySpec): string {
  * @param handler - The callback to run on key press.
  * @returns A function to unbind the keyboard handler.
  */
-function bindKey(spec: KeySpec, handler: KeyboardShortcutAction): () => void {
-  const key = getKeySpecKey(spec);
+function bind_key(spec: KeySpec, handler: KeyboardShortcutAction): () => void {
+  const key = get_key_spec_key(spec);
   const sequence = key.split(" ");
   if (sequence.length > 2) {
     console.error("Only key sequences of length <=2 are supported: ", key);
   }
-  if (keyboardShortcuts.has(key)) {
+  if (SHORTCUTS.has(key)) {
     console.warn("Duplicate keyboard shortcut: ", key, handler);
   }
-  keyboardShortcuts.set(key, handler);
+  SHORTCUTS.set(key, handler);
   return () => {
-    keyboardShortcuts.delete(key);
+    SHORTCUTS.delete(key);
   };
 }
 
@@ -207,15 +167,15 @@ function bindKey(spec: KeySpec, handler: KeyboardShortcutAction): () => void {
  * This listener will focus the given node if it is an <input> element and
  * trigger a click on it otherwise.
  */
-export const keyboardShortcut = (
+export const keyboard_shortcut = (
   spec?: KeySpec,
 ): Attachment<HTMLElement> | null => {
   if (spec == null) {
     return null;
   }
   return (node) => {
-    node.setAttribute("data-key", getKeySpecDescription(spec));
-    const unbind = bindKey(spec, node);
+    node.setAttribute("data-key", get_key_spec_description(spec));
+    const unbind = bind_key(spec, node);
     return () => {
       unbind();
       node.removeAttribute("data-key");
@@ -223,22 +183,77 @@ export const keyboardShortcut = (
   };
 };
 
+interface Tooltip {
+  target: HTMLElement;
+  tooltip: HTMLDivElement;
+  target_was_hidden: boolean;
+}
+
+/**
+ * Show keyboard shortcut tooltips.
+ */
+export function show_keyboard_shortcuts(): void {
+  const controller = new AbortController();
+  const { signal } = controller;
+
+  const tooltips: Tooltip[] = [];
+
+  document.querySelectorAll("[data-key]").forEach((target) => {
+    const key = target.getAttribute("data-key");
+    if (target instanceof HTMLElement && key != null) {
+      const target_was_hidden = target.hidden !== false;
+      if (target_was_hidden) {
+        target.hidden = false;
+      }
+      const tooltip = document.createElement("div");
+      tooltip.className = "keyboard-tooltip";
+      tooltip.textContent = key;
+      document.body.appendChild(tooltip);
+
+      tooltips.push({ target, tooltip, target_was_hidden });
+    }
+  });
+
+  tooltips
+    .map(({ target, tooltip }) => {
+      const rect = target.getBoundingClientRect();
+      const left =
+        rect.left +
+        Math.min((target.offsetWidth - tooltip.offsetWidth) / 2, 10) +
+        window.scrollX;
+      const top =
+        rect.top +
+        (target.offsetHeight - tooltip.offsetHeight) / 2 +
+        window.scrollY;
+      return { left, top, tooltip };
+    })
+    .forEach(({ left, top, tooltip }) => {
+      tooltip.style.left = `${left.toString()}px`;
+      tooltip.style.top = `${top.toString()}px`;
+    });
+
+  const clear_tooltips = () => {
+    tooltips.forEach(({ tooltip, target, target_was_hidden }) => {
+      if (target_was_hidden) {
+        target.hidden = true;
+      }
+      tooltip.remove();
+    });
+    controller.abort();
+  };
+
+  document.addEventListener("mousedown", clear_tooltips, { signal });
+  document.addEventListener("keydown", clear_tooltips, { signal });
+  document.addEventListener("scroll", clear_tooltips, {
+    capture: true,
+    signal,
+  });
+  window.addEventListener("resize", clear_tooltips, { signal });
+}
+
 /**
  * Register the keys to show/hide the tooltips and register the global keydown handler.
  */
-export function initGlobalKeyboardShortcuts(): void {
+export function init_global_keyboard_shortcuts(): void {
   document.addEventListener("keydown", keydown);
-
-  bindKey("?", () => {
-    const hide = showTooltips();
-    const once = () => {
-      hide();
-      document.removeEventListener("mousedown", once);
-      document.removeEventListener("keydown", once);
-      document.removeEventListener("scroll", once);
-    };
-    document.addEventListener("mousedown", once);
-    document.addEventListener("keydown", once);
-    document.addEventListener("scroll", once);
-  });
 }

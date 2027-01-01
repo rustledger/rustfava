@@ -24,6 +24,11 @@ class TypeDateValidationError extends ValidationError {
     super("Validation of date failed: invalid type or length");
   }
 }
+class DecimalValidationError extends ValidationError {
+  constructor() {
+    super("Validation of decimal failed.");
+  }
+}
 class ConstantValidationError extends ValidationError {
   constructor() {
     super("Validation of constant failed");
@@ -100,7 +105,7 @@ export type ValidationT<R> = R extends Validator<infer T> ? T : never;
 /**
  * Validate with a default value if validation fails.
  */
-export function defaultValue<T>(
+export function default_value<T>(
   validator: Validator<T>,
   value: () => T,
 ): SafeValidator<T> {
@@ -144,6 +149,23 @@ export const number: Validator<number> = (json) =>
     : err(new PrimitiveValidationError("number"));
 
 /**
+ * Validate a decimal number.
+ *
+ * These are serialised as strings (rather than JSON numbers) by the backend
+ * to avoid loss of precision, so this parses the string back to a JS number
+ * - which is fine as we do not need arbitrary precision on the frontend.
+ */
+export const decimal: Validator<number> = (json) => {
+  if (typeof json === "string") {
+    const parsed = Number(json);
+    if (!Number.isNaN(parsed)) {
+      return ok(parsed);
+    }
+  }
+  return err(new DecimalValidationError());
+};
+
+/**
  * Validate a date (from a string).
  */
 export const date: Validator<Date> = (json) => {
@@ -152,7 +174,8 @@ export const date: Validator<Date> = (json) => {
   }
   if (typeof json === "string" && json.length === 10) {
     const parsed = new Date(json);
-    return Number.isNaN(+parsed)
+    // Days like 2022-02-30 roll over into the next month in some browsers.
+    return Number.isNaN(+parsed) || parsed.getUTCDate() !== +json.slice(8)
       ? err(new InvalidDateValidationError())
       : ok(parsed);
   }
@@ -192,7 +215,7 @@ export function tagged_union<T>(
   validators: { [t in keyof T]: Validator<T[t]> },
 ): Validator<T[keyof T]> {
   return (json) => {
-    if (!isJsonObject(json)) {
+    if (!is_json_object(json)) {
       return err(new TaggedUnionObjectValidationError());
     }
     const tag_value = json[tag];
@@ -214,6 +237,21 @@ export function tagged_union<T>(
  */
 export function optional<T>(validator: Validator<T>): Validator<T | null> {
   return (json) => (json == null ? ok(null) : validator(json));
+}
+
+/**
+ * Validator for a Result, given as either `{ value }` or `{ error }`.
+ */
+export function result_validator<T, E>(
+  value: Validator<T>,
+  error: Validator<E>,
+): Validator<Result<T, E>> {
+  const ok_object = object({ value });
+  const err_object = object({ error });
+  return (json) =>
+    is_json_object(json) && "error" in json
+      ? err_object(json).map((res) => err(res.error))
+      : ok_object(json).map((res) => ok(res.value));
 }
 
 /**
@@ -274,7 +312,7 @@ export function tuple<const T extends unknown[]>(
 /**
  * Check whether the given object is a string-indexable object.
  */
-export function isJsonObject(json: unknown): json is Record<string, unknown> {
+export function is_json_object(json: unknown): json is Record<string, unknown> {
   return typeof json === "object" && json != null && !Array.isArray(json);
 }
 
@@ -287,9 +325,9 @@ export function object<T>(
   },
 ): Validator<T> {
   return (json) => {
-    if (isJsonObject(json)) {
+    if (is_json_object(json)) {
       const obj: Partial<T> = {};
-      // eslint-disable-next-line no-restricted-syntax
+      // biome-ignore lint/suspicious/noForIn: keys of validators object
       for (const key in validators) {
         if (Object.hasOwn(validators, key)) {
           const res = validators[key](json[key]);
@@ -311,7 +349,7 @@ export function object<T>(
  */
 export function record<T>(decoder: Validator<T>): Validator<Record<string, T>> {
   return (json) => {
-    if (isJsonObject(json)) {
+    if (is_json_object(json)) {
       const ret: Record<string, T> = {};
       for (const [key, value] of Object.entries(json)) {
         const res = decoder(value);
