@@ -144,26 +144,28 @@ def options_from_json(data: dict[str, Any]) -> BeancountOptions:
         "name_equity": data.get("name_equity", "Equity"),
         "name_income": data.get("name_income", "Income"),
         "name_expenses": data.get("name_expenses", "Expenses"),
-        # Special accounts
+        # Special accounts: leaf names, as beancount's options map holds them.
+        # Users join the root on (``name_equity + ":" + ...``), so a full name
+        # here would come out as ``Equity:Equity:...`` (#327).
         # These are `option<string>` on the component surface: present-but-None
         # (vs absent), so default on falsy, not just on missing key.
         "account_current_conversions": data.get("account_current_conversions")
-        or "Equity:Conversions:Current",
+        or "Conversions:Current",
         "account_current_earnings": data.get(
-            "account_current_earnings", "Equity:Earnings:Current"
+            "account_current_earnings", "Earnings:Current"
         ),
         "account_previous_balances": data.get(
-            "account_previous_balances", "Equity:Opening-Balances"
+            "account_previous_balances", "Opening-Balances"
         ),
         "account_previous_conversions": data.get(
-            "account_previous_conversions", "Equity:Conversions:Previous"
+            "account_previous_conversions", "Conversions:Previous"
         ),
         "account_previous_earnings": data.get(
-            "account_previous_earnings", "Equity:Earnings:Previous"
+            "account_previous_earnings", "Earnings:Previous"
         ),
         "account_rounding": data.get("account_rounding"),
         "account_unrealized_gains": data.get("account_unrealized_gains")
-        or "Income:Unrealized",
+        or "Earnings:Unrealized",
         # Booking and commodities
         "booking_method": RLBooking(data.get("booking_method", "STRICT")),
         "commodities": set(data.get("commodities", [])),

@@ -187,9 +187,9 @@ def test_query_entries_roundtrips_meta_scalars(
     loaded = engine.load(
         "2020-01-01 open Assets:Cash\n"
         '2020-01-02 * "n"\n'
-        "  n: 42\n"
-        "  b: TRUE\n"
-        '  s: "text"\n'
+        "  num: 42\n"
+        "  flag: TRUE\n"
+        '  str: "text"\n'
         "  Assets:Cash  1.00 USD\n"
         "2020-01-03 open Equity:Open\n"
     )

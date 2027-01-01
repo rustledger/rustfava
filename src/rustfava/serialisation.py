@@ -154,27 +154,36 @@ def _is_bare_number(amount: str) -> bool:
 def deserialise_posting(posting: Any) -> Posting:
     """Parse JSON to a Beancount Posting."""
     amount = posting.get("amount", "")
+    if not amount.strip():
+        # A posting whose amount is left for booking to fill in. There is
+        # nothing to parse, and loading it on its own gives no posting: with
+        # nothing to balance against, it is dropped (as beancount does).
+        return create.posting(
+            posting["account"],
+            None,  # type: ignore[arg-type]
+            meta=posting.get("meta", {}) or None,
+        )
     entries, errors, _ = load_string(
         f'2000-01-01 * "" ""\n  Assets:Account {amount}',
     )
     # Raise error if:
-    # - No entries were parsed at all
-    # - Amount was provided but there's a parse error (not inference warning)
+    # - No entries were parsed at all (rustledger drops a transaction with a
+    #   syntax error in it)
+    # - There's a parse error (not inference warning)
     has_parse_error = any("parse error" in str(e.message).lower() for e in errors)
-    if not entries or (amount and has_parse_error):
+    if not entries or has_parse_error:
         raise InvalidAmountError(amount)
     txn = entries[0]
     if not isinstance(txn, Transaction):  # pragma: no cover
         msg = "Expected transaction"
         raise TypeError(msg)
+    if not txn.postings:  # only a currency or a comment, e.g. "USD"
+        raise InvalidAmountError(amount)
     pos = txn.postings[0]
-    # rustledger's parser silently drops trailing garbage (e.g. "10 ////")
-    # rather than raising a parse error like Python beancount. When the parsed
-    # posting carries no units/cost/price, a valid amount can only be a bare
-    # numeric value; anything else means invalid tokens were dropped.
+    # When the parsed posting carries no units/cost/price, a valid amount can
+    # only be a bare numeric value; anything else (e.g. "{}") says nothing.
     if (
-        amount
-        and pos.units is None
+        pos.units is None
         and pos.cost is None
         and pos.price is None
         and not _is_bare_number(amount)

@@ -21,6 +21,8 @@ from rustfava.rustledger.loader import _errors_from_json
 from rustfava.rustledger.loader import _run_plugins
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     import pytest
 
 
@@ -306,3 +308,26 @@ def test_load_uncached_keeps_ffi_display_precision(
     ledger.write_text("")
     entries, _errors, _options = loader_mod.load_uncached(str(ledger))
     assert entries == []
+
+
+def test_load_uncached_reports_failed_balance_in_include(
+    tmp_path: Path,
+) -> None:
+    """A failed balance assertion is an error, at its own file and line (#344).
+
+    The engine reports the location as a path inside the WASI sandbox, which
+    has to come back as the host's.
+    """
+    main = tmp_path / "main.beancount"
+    main.write_text('include "balances.beancount"\n')
+    included = tmp_path / "balances.beancount"
+    included.write_text(
+        "2020-01-01 open Assets:Cash\n2020-01-02 balance Assets:Cash 1 USD\n"
+    )
+
+    _entries, errors, _options = loader_mod.load_uncached(str(main))
+
+    assert [e.source for e in errors] == [
+        {"filename": str(included), "lineno": 2}
+    ]
+    assert "Balance failed for Assets:Cash" in errors[0].message

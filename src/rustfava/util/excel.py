@@ -92,7 +92,9 @@ def _row_to_pyexcel(row: ResultRow, header: list[Column]) -> list[str]:
     for idx, column in enumerate(header):
         value = row[idx]
         if not value:
-            result.append(value)
+            # An inventory that nets to zero is an empty dict, which is not a
+            # cell value that pyexcel can write.
+            result.append("" if isinstance(value, dict) else value)
             continue
         type_ = column.datatype
         if type_ is Decimal:

@@ -162,8 +162,9 @@ def test_serialise_posting(
         (("-140 USD", None, None), "-1400 / 10 USD", None),
         (("10 USD", None, "1 EUR"), "10 USD @@ 10 EUR", None),
         (
-            # Precision matches rustledger's calculation of 10/7
-            ("7 USD", None, "1.4285714285714285714285714286 EUR"),
+            # 10/7 as Python's decimal divides it (28 significant digits),
+            # which rustledger matches from 0.25.0 (rustledger#2652).
+            ("7 USD", None, "1.428571428571428571428571429 EUR"),
             "7 USD @@ 10 EUR",
             None,
         ),
@@ -192,14 +193,20 @@ def test_deserialise_posting(
 
 
 def test_deserialise_posting_invalid_amount() -> None:
-    # Trailing garbage that rustledger's parser silently drops (it does not
-    # raise a parse error like Python beancount) — caught by the bare-number
-    # guard in deserialise_posting.
+    # Syntax errors: rustledger drops the transaction.
     with pytest.raises(InvalidAmountError):
         deserialise_posting({"account": "Assets", "amount": "10 ////"})
-    # A genuine parse error — caught directly from the load errors.
     with pytest.raises(InvalidAmountError):
         deserialise_posting({"account": "Assets", "amount": "abc"})
+    # A syntax error after which the posting is kept.
+    with pytest.raises(InvalidAmountError):
+        deserialise_posting({"account": "Assets", "amount": "@@ 10 EUR"})
+    # Valid syntax that leaves the posting without an amount to keep it for.
+    with pytest.raises(InvalidAmountError):
+        deserialise_posting({"account": "Assets", "amount": "USD"})
+    # Valid syntax, but neither units nor a cost or price.
+    with pytest.raises(InvalidAmountError):
+        deserialise_posting({"account": "Assets", "amount": "{}"})
 
 
 def test_deserialise_posting_and_format(snapshot: SnapshotFunc) -> None:

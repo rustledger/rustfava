@@ -121,8 +121,9 @@ def _errors_from_json(
             err_filename = source.get("filename", filename)
             err_lineno = source.get("lineno") or 0
         else:
-            err_filename = err.get("filename", filename)
-            # `line` is `option<u32>` on the component: present-but-None.
+            # `filename` and `line` are options on the component:
+            # present-but-None.
+            err_filename = err.get("filename") or filename
             err_lineno = err.get("line") or 0
 
         result.append(
