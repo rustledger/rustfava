@@ -143,6 +143,27 @@ def test_watchfiles_watcher(watcher_paths: WatcherTestSet) -> None:
         assert watcher.check()
 
 
+def test_watchfiles_watcher_sees_a_change_at_once(
+    watcher_paths: WatcherTestSet,
+) -> None:
+    """A check right behind an edit does not miss it (rustfava #323).
+
+    watchfiles reports a change a moment after it happened, so the watcher
+    also reads the times of the files it watches.
+    """
+    watcher = WatchfilesWatcher()
+    with watcher:
+        watcher.update([watcher_paths.file1], [])
+        # The baseline is the file's own time, not zero.
+        assert watcher.last_checked == watcher_paths.file1.stat().st_mtime_ns
+        assert not watcher.check()
+
+        time.sleep(TEN_MILLISECONDS)
+        watcher_paths.file1.write_text("changed")
+        assert watcher.check()  # at once, without waiting for watchfiles
+        assert not watcher.check()
+
+
 def test_watchfiles_watcher_recognises_change_to_previously_deleted_file(
     watcher_paths: WatcherTestSet,
 ) -> None:
