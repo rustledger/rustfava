@@ -1,6 +1,7 @@
 <script lang="ts">
   import { timeDay } from "d3-time";
 
+  import { copy_to_clipboard } from "../clipboard.ts";
   import { uptodate_indicator_grey_lookback_days } from "../stores/fava_options.ts";
   import { account_details } from "../stores/index.ts";
 
@@ -26,14 +27,14 @@
 {#if status}
   {#if status === "green"}
     <span
-      class="status-indicator status-green"
-      class:small
+      class={["status-indicator status-green", small && "small"]}
+      role="img"
       title="The last entry is a passing balance check."
     ></span>
   {:else}
-    <copyable-text
-      class="status-indicator status-{status}"
-      class:small
+    <button
+      type="button"
+      class={[`status-indicator status-${status}`, small && "small"]}
       title={`${
         status === "yellow"
           ? "The last entry is not a balance check."
@@ -43,13 +44,15 @@
 Click to copy the balance directives to the clipboard:
 
 ${balance}`}
-      data-clipboard-text={balance}
-    ></copyable-text>
+      onclick={() => {
+        copy_to_clipboard(balance);
+      }}
+    ></button>
   {/if}
   {#if last_account_activity > $uptodate_indicator_grey_lookback_days}
     <span
-      class="status-indicator status-gray"
-      class:small
+      class={["status-indicator status-gray", small && "small"]}
+      role="img"
       title="This account has not been updated in a while. ({last_account_activity} days ago)"
     ></span>
   {/if}

@@ -57,7 +57,7 @@ SRC = (
 # rustledger's downstream CI deliberately runs these tests against
 # unreleased PR components — a hard equality here turned every upstream
 # minor bump into a red downstream job (rustledger#1755's 3.4 bump).
-MIN_API_VERSION = (3, 3)
+MIN_API_VERSION = (5, 0)
 
 
 def test_version(engine: RustledgerComponentEngine) -> None:
@@ -243,12 +243,17 @@ def test_clamp_entries_synthesizes_opening_balance(
         e.get("narration") for e in clamped if e["type"] == "transaction"
     ]
     assert "Old" not in narrations  # the 2023 txn is summarized, not kept
-    # Opening-balance summary directives are synthesized at the window start.
-    assert any(n == "Opening balance" for n in narrations)
+    # Opening-balance summary directives are synthesized on the day before the
+    # window starts, as beancount dates them.
+    opening_dates = {
+        e["date"] for e in clamped if e.get("narration") == "Opening balance"
+    }
+    assert opening_dates == {"2023-12-31"}
     assert all(
         e["date"] >= _CLAMP_BEGIN
         for e in clamped
         if e["type"] == "transaction"
+        and e.get("narration") != "Opening balance"
     )
 
 

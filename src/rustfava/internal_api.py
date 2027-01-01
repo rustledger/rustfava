@@ -7,14 +7,15 @@ for the frontend data validation.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from flask import current_app
 from flask import url_for
 from flask_babel import gettext
+from msgspec import Struct
 
 from rustfava.context import g
+from rustfava.serialisation import serialise
 from rustfava.util.excel import HAVE_EXCEL
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -22,7 +23,6 @@ if TYPE_CHECKING:  # pragma: no cover
     from typing import Literal
 
     from rustfava.beans.abc import Meta
-    from rustfava.beans.abc import Query
     from rustfava.core.accounts import AccountDict
     from rustfava.core.charts import DateAndBalance
     from rustfava.core.charts import DateAndBalanceWithBudget
@@ -31,10 +31,10 @@ if TYPE_CHECKING:  # pragma: no cover
     from rustfava.core.tree import SerialisedTreeNode
     from rustfava.helpers import BeancountError
     from rustfava.util.date import Interval
+    from rustfava.util.date import IntervalKey
 
 
-@dataclass(frozen=True)
-class SerialisedError:
+class SerialisedError(Struct, frozen=True):
     """A Beancount error, as passed to the frontend."""
 
     type: str
@@ -50,8 +50,7 @@ class SerialisedError:
         return SerialisedError(err.__class__.__name__, source, err.message)
 
 
-@dataclass(frozen=True)
-class LedgerData:
+class LedgerData(Struct, frozen=True):
     """This is used as report-independent data in the frontend."""
 
     accounts: Sequence[str]
@@ -69,7 +68,7 @@ class LedgerData:
     precisions: dict[str, int]
     tags: Sequence[str]
     years: Sequence[str]
-    user_queries: Sequence[Query]
+    user_queries: Sequence[object]
     upcoming_events_count: int
     extensions: Sequence[ExtensionDetails]
     sidebar_links: Sequence[tuple[str, str]]
@@ -118,7 +117,12 @@ def get_ledger_data() -> LedgerData:
         ledger.format_decimal.precisions,
         ledger.attributes.tags,
         ledger.attributes.years,
-        all_queries[: ledger.fava_options.sidebar_show_queries],
+        [
+            serialise(query)
+            for query in all_queries[
+                : ledger.fava_options.sidebar_show_queries
+            ]
+        ],
         len(ledger.misc.upcoming_events),
         ledger.extensions.extension_details,
         ledger.misc.sidebar_links,
@@ -130,31 +134,32 @@ def get_ledger_data() -> LedgerData:
     )
 
 
-@dataclass(frozen=True)
-class BalancesChart:
+class BalancesChart(Struct, frozen=True):
     """Data for a balances chart."""
 
     label: str
     data: Sequence[DateAndBalance]
     type: Literal["balances"] = "balances"
+    key: str | None = None
 
 
-@dataclass(frozen=True)
-class BarChart:
+class BarChart(Struct, frozen=True):
     """Data for a bar chart."""
 
     label: str
     data: Sequence[DateAndBalanceWithBudget]
+    interval: IntervalKey
     type: Literal["bar"] = "bar"
+    key: str | None = None
 
 
-@dataclass(frozen=True)
-class HierarchyChart:
+class HierarchyChart(Struct, frozen=True):
     """Data for a hierarchy chart."""
 
     label: str
     data: SerialisedTreeNode
     type: Literal["hierarchy"] = "hierarchy"
+    key: str | None = None
 
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -174,6 +179,7 @@ class ChartApi:
                 account_name,
                 g.conv,
             ),
+            key="account_balance",
         )
 
     @staticmethod
@@ -198,6 +204,7 @@ class ChartApi:
         account_name: str | tuple[str, ...],
         label: str | None = None,
         *,
+        key: str | None = None,
         invert: bool = False,
     ) -> ChartData:
         """Generate data for an account per interval chart."""
@@ -210,6 +217,8 @@ class ChartApi:
                 g.conv,
                 invert=invert,
             ),
+            interval.key,
+            key=key,
         )
 
     @staticmethod
@@ -218,4 +227,5 @@ class ChartApi:
         return BalancesChart(
             gettext("Net Worth"),
             g.ledger.charts.net_worth(g.filtered, g.interval, g.conv),
+            key="net_worth",
         )

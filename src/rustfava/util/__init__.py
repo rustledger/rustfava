@@ -43,6 +43,7 @@ def setup_logging() -> None:
 def setup_debug_logging() -> None:  # pragma: no cover
     """Set up debug level logging for rustfava."""
     logging.getLogger().setLevel(logging.DEBUG)
+    logging.getLogger("markdown_it").setLevel(logging.INFO)
     logging.getLogger("watchfiles").setLevel(logging.INFO)
 
 
@@ -85,7 +86,7 @@ def timefunc(
         start = time.time()
         result = func(*args, **kwargs)
         end = time.time()
-        print(f"Ran {func.__name__} in {end - start}")  # noqa: T201  # ty:ignore[unresolved-attribute]
+        print(f"Ran {func.__name__} in {end - start}")  # noqa: T201  # ty:ignore[missing-attribute]
         return result
 
     return _wrapper

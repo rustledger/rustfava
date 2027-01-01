@@ -57,42 +57,32 @@ from rustfava.rustledger.engine import RustledgerError
 # used two ways: to build the interface IDs passed to ``get_export_index``, and
 # to name the ``host`` instance registered on the linker below.
 #
-# Matching is by MAJOR, not by exact version. Measured against the pinned
-# v0.21.0 component, which exports ``@3.4.0``:
+# Matching is by MAJOR, not by exact version: a minor difference in either
+# direction still instantiates, a different major fails. It fails at
+# instantiation, on the IMPORT side ("component imports instance
+# ``rustledger:ledger/host@5.0.0``, but a matching implementation was not
+# found"), because ``_HOST`` below names the instance the linker offers.
 #
-#     pin 3.0.0 / 3.3.0 / 3.4.0 / 3.5.0 / 3.11.0
-#         -> instantiates, version() = 3.4
-#     pin 2.4.0 / 4.0.0
-#         -> WasmtimeError
+# So a MINOR bump does not require touching this, and drift within a major is
+# SILENT. It is kept in step with the pinned release anyway, as documentation
+# of what the bindings were written against. A MAJOR bump must change it
+# together with ``engine.SUPPORTED_API_MAJOR``.
 #
-# Either direction works within a major; only a different major fails. Note
-# where it fails — at instantiation, on the IMPORT side ("component imports
-# instance ``rustledger:ledger/host@3.4.0``, but a match ..."), because
-# ``_HOST`` below names the instance the linker offers -- not on export
-# lookup, which is where the old note pointed.
-#
-# So a MINOR bump does not require touching this, and the previous note here —
-# that a mismatch "makes ``get_export_index`` return ``None`` and every call
-# fail" — was wrong: this file has been pinned to 3.3.0 against a 3.4.0
-# component for as long as v0.21.0 has been pinned, and works.
-#
-# What a bump can genuinely break is a new MANDATORY IMPORT, which no version
-# string reveals: WIT 3.1 -> 3.2 added ``host.decrypt`` and made the component
-# un-instantiable until the linker grew the binding (the #218 incident).
-# ``update-rustledger.yml`` therefore holds ANY WIT change for human review,
-# and the question to answer is "what does the component import that
-# ``_define_host_interface`` does not define" — inspect it with
+# What a bump can genuinely break without the version saying so is a new
+# MANDATORY IMPORT: WIT 3.1 -> 3.2 added ``host.decrypt`` and made the
+# component un-instantiable until the linker grew the binding (the #218
+# incident). ``update-rustledger.yml`` therefore holds ANY WIT change for
+# human review, and the question to answer is "what does the component import
+# that ``_define_host_interface`` does not define". Inspect it with
 # ``wasm-tools component wit``, not by comparing this constant.
 #
-# Kept in step with the pinned release anyway, as documentation of what the
-# bindings were written against.
-#
-# Drift here is SILENT rather than fatal, so it will not announce itself:
-# wasmtime matches component imports on semver compatibility, so a host defined
-# at 3.4.0 still satisfies a component importing 3.11.0. Only a major bump
-# fails — substituting 4.0.0 or 2.0.0 raises "component imports instance
-# rustledger:ledger/host@..., but a matching implementation was not found".
-_WIT_VERSION = "3.11.0"
+# 3.11 -> 5.0, as far as these bindings are concerned: the imports are
+# unchanged (``host.decrypt`` only). 4.0 added ``code`` and ``filename`` to the
+# ``error`` record, and 5.0 added the ``use-total-cost-lot-matching`` argument
+# to the ``builder`` functions (see ``_STATED_TOTALS``). The next major, 6.0,
+# only changes the fields of the ``interval`` query cell, which is passed
+# through as it is, so moving to it is this constant and the one in ``engine``.
+_WIT_VERSION = "5.0.0"
 _LEDGER = f"rustledger:ledger/ledger@{_WIT_VERSION}"
 _BUILDER = f"rustledger:ledger/builder@{_WIT_VERSION}"
 _UTIL = f"rustledger:ledger/util@{_WIT_VERSION}"
@@ -138,6 +128,15 @@ def _host_decrypt(_store: Any, ciphertext: Any) -> Variant:
         return Variant(
             tag="err", payload=f"decrypted content is not valid UTF-8: {exc}"
         )
+
+
+# The ``use-total-cost-lot-matching`` argument of the ``builder`` functions
+# (WIT 5.0.0). It lets a cost that states its lot's total
+# (``per-unit-from-total``) back in for a ledger that sets the experimental
+# option of that name; without it such an entry is silently dropped. rustfava
+# never sends one: ``directives_to_json`` writes every cost as its per-unit
+# number, so the option's ledgers need nothing here.
+_STATED_TOTALS = False
 
 
 def _define_host_interface(linker: Linker) -> None:
@@ -865,7 +864,7 @@ class RustledgerComponentEngine:
     def _rewrite_guest_paths(result: dict[str, Any], host_dir: Path) -> None:
         """Rewrite ``/work/...`` guest paths in a load result to host paths.
 
-        Three kinds of path cross this boundary, and all three must be mapped:
+        Four kinds of path cross this boundary, and all four must be mapped:
 
         1. ``meta.filename`` — where a directive was *written*.
         2. A ``document`` directive's ``path`` — the file it *points at*. This
@@ -877,7 +876,9 @@ class RustledgerComponentEngine:
            matches a resolved host path against ``Document.filename`` and can
            never hit, and ``/document/`` then hands ``send_file`` a path that
            does not exist on the host (rustfava #277).
-        3. Guest paths *embedded in* diagnostic messages, which are rendered in
+        3. A diagnostic's ``filename`` (WIT 4.0) — the file it is in, which on
+           a multi-file ledger is the include, not the main file.
+        4. Guest paths *embedded in* diagnostic messages, which are rendered in
            the UI. These are substrings, not whole fields, so they
            are relocated by prefix rather than parsed out — a document
            path may contain spaces, so there is no reliable way to find
@@ -909,6 +910,8 @@ class RustledgerComponentEngine:
             if isinstance(include, dict) and "path" in include:
                 include["path"] = to_host(include["path"])
         for error in result.get("errors", []):
+            if isinstance(error, dict) and "filename" in error:
+                error["filename"] = to_host(error["filename"])
             if isinstance(error, dict) and "message" in error:
                 error["message"] = to_host_embedded(error["message"])
 
@@ -940,7 +943,7 @@ class RustledgerComponentEngine:
         begin_date: str,
         end_date: str,
     ) -> list[dict[str, Any]]:
-        """Run a ``builder`` window op (``filter``/``clamp``) on entries.
+        """Run the ``builder`` window op ``clamp`` on entries.
 
         Custom input marshalling means this can't reuse :meth:`_call`; it holds
         the shared-store lock around the whole call (typed in, marshalled out).
@@ -953,7 +956,13 @@ class RustledgerComponentEngine:
             func = self._inst.get_func(self._store, fidx)
             entries_type = func.type(self._store).params[0][1]
             wit_entries = _unmarshal(list(entries_json), entries_type)
-            raw = func(self._store, wit_entries, begin_date, end_date)
+            raw = func(
+                self._store,
+                wit_entries,
+                begin_date,
+                end_date,
+                _STATED_TOTALS,
+            )
             return _marshal(raw, func.type(self._store).result)
 
     def query_entries(
@@ -977,7 +986,9 @@ class RustledgerComponentEngine:
             func = self._inst.get_func(self._store, fidx)
             entries_type = func.type(self._store).params[0][1]
             wit_entries = _unmarshal(list(entries_json), entries_type)
-            raw = func(self._store, wit_entries, query_string)
+            raw = func(
+                self._store, wit_entries, query_string, _STATED_TOTALS
+            )
             return _finalize_query_result(
                 _marshal(raw, func.type(self._store).result)
             )

@@ -1,13 +1,15 @@
-import { get_direction, sortElements } from "./index.ts";
+import { get_direction, sort_elements } from "./index.ts";
 
-export class SortableTable extends HTMLTableElement {
+export class SortableTable extends HTMLElement {
   constructor() {
     super();
-    const body = this.tBodies.item(0);
-    if (!this.tHead || !body) {
+    const table = this.querySelector("table");
+    const head = table?.tHead;
+    const body = table?.tBodies.item(0);
+    if (!head || !body) {
       return;
     }
-    const headers = [...this.tHead.querySelectorAll("th[data-sort]")];
+    const headers = [...head.querySelectorAll("th[data-sort]")];
 
     headers.forEach((header, index) => {
       header.addEventListener("click", () => {
@@ -21,7 +23,7 @@ export class SortableTable extends HTMLTableElement {
         });
         header.setAttribute("data-order", order);
 
-        sortElements<HTMLTableRowElement>(
+        sort_elements<HTMLTableRowElement>(
           body,
           [...body.querySelectorAll("tr")],
           (tr) => tr.cells.item(index),

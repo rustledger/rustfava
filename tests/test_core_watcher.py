@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from rustfava.core.watcher import choose_watcher_for_path
 from rustfava.core.watcher import Watcher
 from rustfava.core.watcher import WatchfilesWatcher
 
@@ -17,7 +18,7 @@ ONE_MILLISECOND = 0.001
 TEN_MILLISECONDS = 0.010
 
 
-@dataclass
+@dataclass(frozen=True, slots=True)
 class WatcherTestSet:
     """A set of paths to test the file watchers with."""
 
@@ -38,6 +39,27 @@ def watcher_paths(tmp_path: Path) -> WatcherTestSet:
     return WatcherTestSet(
         tmp_path=tmp_path, file1=file1, file2=file2, folder=folder
     )
+
+
+def test_watcher_for_path(tmp_path: Path) -> None:
+    ledger = tmp_path / "ledger.beancount"
+    ledger.touch()
+
+    assert isinstance(choose_watcher_for_path(ledger), WatchfilesWatcher)
+    assert isinstance(
+        choose_watcher_for_path(ledger, force_polling=True), Watcher
+    )
+
+
+def test_watcher_for_path_with_symlinked_parent(tmp_path: Path) -> None:
+    worktree = tmp_path / "worktree"
+    worktree.mkdir()
+    ledger = worktree / "ledger.beancount"
+    ledger.touch()
+    current = tmp_path / "current"
+    current.symlink_to(worktree, target_is_directory=True)
+
+    assert isinstance(choose_watcher_for_path(current / ledger.name), Watcher)
 
 
 def test_watcher_file(watcher_paths: WatcherTestSet) -> None:
@@ -119,6 +141,27 @@ def test_watchfiles_watcher(watcher_paths: WatcherTestSet) -> None:
         # notify of deleted file
         watcher.notify(watcher_paths.file1)
         assert watcher.check()
+
+
+def test_watchfiles_watcher_sees_a_change_at_once(
+    watcher_paths: WatcherTestSet,
+) -> None:
+    """A check right behind an edit does not miss it (rustfava #323).
+
+    watchfiles reports a change a moment after it happened, so the watcher
+    also reads the times of the files it watches.
+    """
+    watcher = WatchfilesWatcher()
+    with watcher:
+        watcher.update([watcher_paths.file1], [])
+        # The baseline is the file's own time, not zero.
+        assert watcher.last_checked == watcher_paths.file1.stat().st_mtime_ns
+        assert not watcher.check()
+
+        time.sleep(TEN_MILLISECONDS)
+        watcher_paths.file1.write_text("changed")
+        assert watcher.check()  # at once, without waiting for watchfiles
+        assert not watcher.check()
 
 
 def test_watchfiles_watcher_recognises_change_to_previously_deleted_file(

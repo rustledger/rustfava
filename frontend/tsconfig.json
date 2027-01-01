@@ -4,10 +4,12 @@
   "compilerOptions": {
     "target": "ES2024",
     "module": "Preserve",
+    "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
     "noPropertyAccessFromIndexSignature": false,
+    "noUncheckedSideEffectImports": false,
     "verbatimModuleSyntax": true,
     "allowJs": true,
     "noEmit": true,

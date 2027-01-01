@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
-import { spawn, type Pty } from "tauri-pty";
+import { Terminal } from "@xterm/xterm";
+import { type Pty, spawn } from "tauri-pty";
 
 // Constants
 const STORAGE_KEY = "rustfava_recent_files";
@@ -326,7 +326,9 @@ async function openPath(path: string) {
   }
 }
 
-async function waitForServer(url: string, maxAttempts = 30) {
+// Allow about 30 seconds: the frozen server unpacks itself on every launch, and
+// macOS checks each unpacked library, which alone can take over 6 seconds.
+async function waitForServer(url: string, maxAttempts = 150) {
   for (let i = 0; i < maxAttempts; i++) {
     try {
       await fetch(url, { mode: "no-cors" });

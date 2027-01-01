@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { _, format } from "../../i18n.ts";
   import { leaf } from "../../lib/account.ts";
   import type { TreeNode } from "../../lib/tree.ts";
   import { toggle_account, toggled_accounts } from "../../stores/accounts.ts";
   import Accounts from "./Accounts.svelte";
-  import { selectedAccount } from "./stores.ts";
+  import { selected_account } from "./stores.ts";
 
   interface Props {
     node: TreeNode<{ name: string; count: number }>;
@@ -17,7 +18,7 @@
   let is_toggled = $derived($toggled_accounts.has(account));
 
   let hasChildren = $derived(node.children.length > 0);
-  let selected = $derived($selectedAccount === node.name);
+  let selected = $derived($selected_account === node.name);
 
   /**
    * Start drag if a document filename is dragged onto an account.
@@ -53,29 +54,33 @@
       drag = false;
     }}
     ondrop={drop}
-    title={account}
-    class="droptarget"
     data-account-name={account}
-    class:selected
-    class:drag
+    class={["droptarget", selected && "selected", drag && "drag"]}
   >
     {#if hasChildren}
       <button
         type="button"
         class="unset toggle"
+        aria-label={format(_("Toggle %(name)s"), { name: account })}
+        aria-expanded={!is_toggled}
         onclick={(event) => {
           toggle_account(account, event);
           event.stopPropagation();
-        }}>{is_toggled ? "▸" : "▾"}</button
+        }}
       >
+        {is_toggled ? "▸" : "▾"}
+      </button>
     {/if}
     <button
       type="button"
       class="unset leaf"
+      title={account}
       onclick={() => {
-        $selectedAccount = selected ? "" : account;
-      }}>{leaf(account)}</button
+        $selected_account = selected ? "" : account;
+      }}
     >
+      {leaf(account)}
+    </button>
     {#if node.count > 0}
       <span class="count"> {node.count}</span>
     {/if}

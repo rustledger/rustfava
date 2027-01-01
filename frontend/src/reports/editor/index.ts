@@ -7,25 +7,19 @@ import Editor from "./Editor.svelte";
 
 export interface EditorReportProps {
   source: SourceFile;
-  line_search_param: number | null;
   codemirror_beancount: CodemirrorBeancount;
 }
 
 export const editor = new Route<EditorReportProps>(
   "editor",
   Editor,
-  async (url: URL) => {
-    const line = url.searchParams.get("line");
-    const line_search_param = line != null ? Number.parseInt(line, 10) : null;
+  async (url, signal) => {
     const [source, codemirror_beancount] = await Promise.all([
-      get_source({
-        filename: url.searchParams.get("file_path") ?? "",
-      }),
+      get_source({ filename: url.searchParams.get("file_path") ?? "" }, signal),
       import("../../codemirror/beancount.ts"),
     ]);
     return {
       source,
-      line_search_param,
       init_beancount_editor: codemirror_beancount.init_beancount_editor,
       codemirror_beancount,
     };

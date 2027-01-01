@@ -1,0 +1,14 @@
+[project]
+name = "personal-ledger"
+version = "0.1.0"
+description = "Personal rustfava setup with custom importers"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    # `ingest` brings beangulp, which the importers are written against.
+    "rustfava[ingest]",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"

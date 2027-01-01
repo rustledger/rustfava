@@ -15,6 +15,7 @@ from typing import Any
 from typing import TYPE_CHECKING
 
 from rustfava.beans import abc
+from rustfava.rustledger.constants import ACCOUNT_TYPE
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -591,7 +592,9 @@ class RLCustomValue:
     """Wrapper for custom directive values to match beancount's interface."""
 
     value: Any
-    dtype: type = str  # Default to str type (not account)
+    # The value's Python type, or the ``ACCOUNT_TYPE`` sentinel for an account
+    # (as in beancount, where account values are strings too).
+    dtype: type | str = str
 
     def __str__(self) -> str:
         """String representation."""
@@ -642,7 +645,9 @@ class RLCustomValue:
                         RLAmount(number=Decimal(parts[0]), currency=parts[1])
                     )
                 return cls(val)
-            if val_type in {"account", "currency"}:
+            if val_type == "account":
+                return cls(val, dtype=ACCOUNT_TYPE)
+            if val_type == "currency":
                 return cls(val, dtype=str)
             if val_type == "date":
                 if val is None:
@@ -894,7 +899,9 @@ def directive_to_json(  # noqa: PLR0912, PLR0915 - per-directive-type serializer
         for v in getattr(directive, "values", []):
             if isinstance(v, RLCustomValue):
                 # Convert RLCustomValue to rustledger's typed format
-                if v.dtype == str:
+                if v.dtype == ACCOUNT_TYPE:
+                    values.append({"type": "account", "value": str(v.value)})
+                elif v.dtype == str:
                     values.append({"type": "string", "value": str(v.value)})
                 elif hasattr(v.value, "number") and hasattr(
                     v.value, "currency"

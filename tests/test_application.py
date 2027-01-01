@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 from http import HTTPStatus
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version
@@ -10,8 +10,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from flask import get_template_attribute
 
-# Check if fava package is installed
+# Check if the rustfava package is installed
 try:
     version("rustfava")
     _RUSTFAVA_PACKAGE_INSTALLED = True
@@ -20,6 +21,7 @@ except PackageNotFoundError:
 
 from rustfava.application import create_app
 from rustfava.application import static_url
+from rustfava.application import url_for
 from rustfava.beans import create
 from rustfava.beans.funcs import hash_entry
 from rustfava.context import g
@@ -191,15 +193,65 @@ def test_jump_handler(
     assert get_url == expect
 
 
-@pytest.mark.skipif(
-    not _RUSTFAVA_PACKAGE_INSTALLED, reason="rustfava package not installed"
+@pytest.mark.parametrize("link", ["/jump?time=month", "/toggle?time=month"])
+def test_jump_and_toggle_without_referer(
+    test_client: FlaskClient,
+    link: str,
+) -> None:
+    """Without a referer, /jump and /toggle redirect to the index page."""
+    response = test_client.get(link)
+    assert response.status_code == HTTPStatus.FOUND.value
+    assert response.headers.get("Location", "") == "/?time=month"
+
+
+@pytest.mark.parametrize(
+    ("referer", "toggle_link", "expect"),
+    [
+        ("/", "/toggle?time=month", "/?time=month"),
+        ("/?time=month", "/toggle?time=month", "/"),
+        ("/?time=2020", "/toggle?time=month", "/?time=month"),
+        ("/?foo=bar&time=month", "/toggle?time=month", "/?foo=bar"),
+        ("/", "/toggle?filter=-%23tag", "/?filter=-%23tag"),
+        ("/?filter=-%23tag", "/toggle?filter=-%23tag", "/"),
+        (
+            "/?filter=%23other",
+            "/toggle?filter=-%23tag",
+            "/?filter=%23other+-%23tag",
+        ),
+        (
+            "/?filter=%23a+-%23tag+%23b",
+            "/toggle?filter=-%23tag",
+            "/?filter=%23a+%23b",
+        ),
+        (
+            "/?filter=-%23tagged",
+            "/toggle?filter=-%23tag",
+            "/?filter=-%23tagged+-%23tag",
+        ),
+        (
+            "/?filter=%23a&time=month",
+            "/toggle?filter=%23a&time=year",
+            "/?time=year",
+        ),
+    ],
 )
+def test_toggle_handler(
+    test_client: FlaskClient,
+    referer: str,
+    toggle_link: str,
+    expect: str,
+) -> None:
+    """Test /toggle handler correctly redirect to the right location."""
+    response = test_client.get(toggle_link, headers=[("Referer", referer)])
+    get_url = response.headers.get("Location", "")
+    assert response.status_code == HTTPStatus.FOUND.value
+    assert get_url == expect
+
+
 def test_help_pages(test_client: FlaskClient) -> None:
-    """Help pages."""
+    """Help pages are rendered in the frontend, only the slug is checked."""
     response = test_client.get("/long-example/help/")
-    help_page = assert_success(response)
-    assert f"rustfava\n<code>{version('rustfava')}</code>" in help_page
-    assert "powered by rustledger" in help_page
+    assert assert_success(response)
     response = test_client.get("/long-example/help/filters")
     assert assert_success(response)
     response = test_client.get("/long-example/help/asdfasdf")
@@ -218,11 +270,16 @@ def test_query_download(test_client: FlaskClient) -> None:
 def test_statement_download(
     app: Flask, test_client: FlaskClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Download entry statement."""
+    """Download entry statement.
+
+    Document metadata on a posting (not the transaction) can also be
+    served, and a non-string value on an earlier posting does not shadow
+    a later one.
+    """
 
     path = Path(__file__)
     by_account = path.parent.parent / "found_by_account"
-    date = datetime.date(2022, 1, 1)
+    date = dt.date(2022, 1, 1)
     txn = create.transaction(
         {
             "filename": str(path),
@@ -235,7 +292,19 @@ def test_statement_download(
         "*",
         "payee",
         "narration",
-        postings=[create.posting("Assets:Cash", create.amount("10 EUR"))],
+        postings=[
+            create.posting("Assets:Cash", create.amount("10 EUR")),
+            create.posting(
+                "Assets:Savings",
+                create.amount("-5 EUR"),
+                meta={"posting-statement": True},
+            ),
+            create.posting(
+                "Assets:Checking",
+                create.amount("-5 EUR"),
+                meta={"posting-statement": path.name},
+            ),
+        ],
     )
     txn_hash = hash_entry(txn)
     entries = [
@@ -263,6 +332,10 @@ def test_statement_download(
             Path(g.ledger.statement_path(txn_hash, "account-statement"))
             == by_account
         )
+        assert (
+            Path(g.ledger.statement_path(txn_hash, "posting-statement"))
+            == path
+        )
 
         response = test_client.get(
             "/long-example/statement/",
@@ -280,10 +353,16 @@ def test_statement_download(
 def test_incognito(test_data_dir: Path) -> None:
     """Numbers get obfuscated in incognito mode."""
     app = create_app([test_data_dir / "example.beancount"], incognito=True)
-    test_client = app.test_client()
-    response = test_client.get("/example/api/journal_page?page=1&order=desc")
-    assert "XXX" in assert_success(response)
+    with app.test_request_context("/example/"):
+        app.preprocess_request()
+        render_amount = get_template_attribute(
+            "macros/_commodity_macros.html", "render_amount"
+        )
+        # rustfava renders at the currency's display precision (10 -> 10.00)
+        rendered = render_amount(g.ledger, create.amount("10 USD"))
+        assert ">XX.XX USD<" in rendered
 
+    test_client = app.test_client()
     response = test_client.get("/example/api/commodities")
     assert "XXX" not in assert_success(response)
 
@@ -304,6 +383,18 @@ def test_read_only_mode(test_data_dir: Path) -> None:
     ]:
         response = method("/any/path/")
         assert response.status_code == HTTPStatus.UNAUTHORIZED.value
+
+
+def test_trusted_hosts(test_data_dir: Path) -> None:
+    """Requests for other hosts return 400 if TRUSTED_HOSTS is set."""
+    app = create_app([test_data_dir / "example.beancount"])
+    app.config["TRUSTED_HOSTS"] = ["localhost"]
+    test_client = app.test_client()
+
+    response = test_client.get("/", headers={"Host": "localhost:5000"})
+    assert response.status_code == HTTPStatus.FOUND.value
+    response = test_client.get("/", headers={"Host": "evil.example:5000"})
+    assert response.status_code == HTTPStatus.BAD_REQUEST.value
 
 
 def test_download_journal(
@@ -379,3 +470,42 @@ def test_gzip_compression(test_client: FlaskClient) -> None:
         # Verify we can decompress it
         decompressed = gzip.decompress(response.data)
         assert len(decompressed) > len(response.data)
+
+
+def test_load_extension_endpoint_error(test_client: FlaskClient) -> None:
+    """Exceptions in extension endpoints return JSON with a 500 status."""
+    url = "/extension-report/extension/RustfavaExtTest/example_error"
+    response = test_client.get(url)
+    assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR.value
+    assert response.content_type == "application/problem+json"
+    assert response.json == {
+        "title": "RuntimeError",
+        "status": HTTPStatus.INTERNAL_SERVER_ERROR.value,
+        "detail": "example error",
+    }
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("year", "year"),
+        ("week", "week"),
+        ("yearly", "month"),
+        ("Year", "month"),
+        ("", "month"),
+        ("fiscal_year", "month"),
+    ],
+)
+def test_interval_from_url(app: Flask, value: str, expected: str) -> None:
+    with app.test_request_context(f"/long-example/?interval={value}"):
+        app.preprocess_request()
+        assert g.interval.key == expected
+
+
+def test_url_for_injects_filters(app: Flask) -> None:
+    """Filters from the request are added to generated URLs."""
+    with app.test_request_context("/?time=2015&account=Assets"):
+        g.beancount_file_slug = "example"
+        url = url_for("help_page", page_slug="options")
+        assert "time=2015" in url
+        assert "account=Assets" in url

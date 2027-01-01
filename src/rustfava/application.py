@@ -20,6 +20,7 @@ from datetime import date
 from datetime import datetime
 from datetime import UTC
 from functools import lru_cache
+from http import HTTPStatus
 from io import BytesIO
 from pathlib import Path
 from threading import Lock
@@ -34,7 +35,6 @@ from flask import current_app
 from flask import Flask
 from flask import redirect
 from flask import render_template
-from flask import render_template_string
 from flask import request
 from flask import send_file
 from flask import url_for as flask_url_for
@@ -46,16 +46,15 @@ from werkzeug.utils import secure_filename
 from rustfava import LOCALES
 from rustfava import template_filters
 from rustfava._ctx_globals_class import Context
-from rustfava.beans import funcs
 from rustfava.context import g
 from rustfava.core import RustfavaLedger
 from rustfava.core.charts import RustfavaJSONProvider
 from rustfava.core.documents import is_document_or_import_file
-from rustfava.help import HELP_PAGES
 from rustfava.helpers import RustfavaAPIError
 from rustfava.internal_api import ChartApi
 from rustfava.internal_api import get_ledger_data
 from rustfava.json_api import json_api
+from rustfava.json_api import json_err
 from rustfava.util import next_key
 from rustfava.util import send_file_inline
 from rustfava.util import setup_logging
@@ -149,7 +148,7 @@ class _LedgerSlugLoader:
                 # avoid loading it already loaded while waiting for the lock
                 if self._ledgers is None:  # pragma: no cover
                     self._ledgers = self._load()
-        return self._ledgers  # ty:ignore[invalid-return-type]
+        return self._ledgers
 
     @property
     def ledgers_by_slug(self) -> dict[str, RustfavaLedger]:
@@ -228,11 +227,7 @@ def _setup_template_config(fava_app: Flask, *, incognito: bool) -> None:
     }
 
     # Add template filters
-    fava_app.add_template_filter(funcs.hash_entry)
-    fava_app.add_template_filter(template_filters.basename)
-    fava_app.add_template_filter(template_filters.flag_to_type)
     fava_app.add_template_filter(template_filters.format_currency)
-    fava_app.add_template_filter(template_filters.meta_items)
     fava_app.add_template_filter(
         template_filters.replace_numbers
         if incognito
@@ -374,7 +369,11 @@ def _setup_routes(fava_app: Flask) -> None:  # noqa: PLR0915
         key = (endpoint, request.method)
         if ext is None or key not in ext.endpoints:
             return abort(404)
-        response = ext.endpoints[key](ext)
+        try:
+            response = ext.endpoints[key](ext)
+        except Exception as e:
+            log.exception("Extension endpoint error")
+            return json_err(e, HTTPStatus.INTERNAL_SERVER_ERROR)
 
         return (
             fava_app.make_response(response)
@@ -429,42 +428,12 @@ def _setup_routes(fava_app: Flask) -> None:  # noqa: PLR0915
     @fava_app.route("/<bfile>/help/", defaults={"page_slug": "_index"})
     @fava_app.route("/<bfile>/help/<page_slug>")
     def help_page(page_slug: str) -> str:
-        """Rustfava's included documentation."""
-        from markdown2 import markdown
+        """Get the client-side-rendered help page."""
+        from rustfava.help import HELP_PAGES
 
-        from rustfava import __version__ as rustfava_version
-
-        # Validate against whitelist (defense-in-depth: also check for
-        # path traversal)
-        if (
-            page_slug not in HELP_PAGES
-            or "/" in page_slug
-            or "\\" in page_slug
-        ):
+        if page_slug not in HELP_PAGES:
             return abort(404)
-        help_dir = (Path(__file__).parent / "help").resolve()
-        help_path = (help_dir / (page_slug + ".md")).resolve()
-        # Ensure resolved path is within help directory
-        # Note: With whitelist check above, this is unreachable
-        # (defense-in-depth)
-        if not help_path.is_relative_to(help_dir):  # pragma: no cover
-            return abort(404)
-        contents = help_path.read_text(encoding="utf-8")
-        html = markdown(
-            contents,
-            extras=["fenced-code-blocks", "tables", "header-ids"],
-        )
-        return render_template(
-            "help.html",
-            page_slug=page_slug,
-            help_html=Markup(  # noqa: S704
-                render_template_string(
-                    html,
-                    rustfava_version=rustfava_version,
-                ),
-            ),
-            HELP_PAGES=HELP_PAGES,
-        )
+        return render_template("_layout.html", content="")
 
     @fava_app.route("/jump")
     def jump() -> WerkzeugResponse:
@@ -478,7 +447,7 @@ def _setup_routes(fava_app: Flask) -> None:  # noqa: PLR0915
         ``/example/page?param1=abc&param2=456``.
 
         """
-        url = urlparse(request.referrer)
+        url = urlparse(request.referrer or "/")
         query_args = parse_qsl(url.query)
         for key, values in request.args.lists():
             query_args = [
@@ -486,6 +455,38 @@ def _setup_routes(fava_app: Flask) -> None:  # noqa: PLR0915
             ]
             if values != [""]:
                 query_args.extend([(key, v) for v in values])
+
+        redirect_url = url._replace(query=urlencode(query_args))
+        return redirect(urlunparse(redirect_url))
+
+    @fava_app.route("/toggle")
+    def toggle() -> WerkzeugResponse:
+        """Redirect back to the referer, toggling some parameters.
+
+        Like ``/jump``, but a parameter is removed if it already has the given
+        value. For the advanced filter (``filter``), the given value is added
+        to the current filter (separated by a space, so combined with AND) or
+        removed from it if it is already contained in it, e.g., accessing
+        ``/toggle?filter=-#tag`` from ``/example/page?filter=#other`` should
+        redirect to ``/example/page?filter=#other -#tag`` and back.
+        """
+        url = urlparse(request.referrer or "/")
+        query_args = parse_qsl(url.query)
+        for key, value in request.args.items(multi=True):
+            current = next((v for k, v in query_args if k == key), "")
+            query_args = [
+                key_value for key_value in query_args if key_value[0] != key
+            ]
+            if key == "filter":
+                padded = f" {current} "
+                if f" {value} " in padded:
+                    new_value = padded.replace(f" {value} ", " ", 1).strip()
+                else:
+                    new_value = f"{current} {value}".strip()
+            else:
+                new_value = "" if current == value else value
+            if new_value:
+                query_args.append((key, new_value))
 
         redirect_url = url._replace(query=urlencode(query_args))
         return redirect(urlunparse(redirect_url))

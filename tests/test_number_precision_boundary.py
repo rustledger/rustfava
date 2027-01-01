@@ -1,16 +1,17 @@
 """Number-precision at the JSON boundary (Layer 2 of the correctness plan).
 
-The JSON API now serialises every ``Decimal`` as an **exact number literal**
-(``core/charts.py`` uses ``simplejson`` with ``use_decimal``), so the wire
-carries full precision — a decimal-aware consumer (an exact API client, or a
-future frontend decimal type) recovers the exact ledger value, and
-custom/budget amounts no longer leak as ``float`` (R8).
+The JSON API serialises every ``Decimal`` as a **string** (``core/charts.py``
+encodes with ``msgspec``, as upstream Fava does since its msgspec refactor), so
+the wire carries full precision: a consumer reads the exact ledger value from
+the string, and custom/budget amounts do not leak as ``float`` (R8).
 
-A float-parsing consumer (plain ``JSON.parse`` in the browser, or stdlib
-``json.loads``) still narrows to float64 on read — that residual is the
-frontend-decimal step, tracked separately. The frontend renders through
-``Intl.NumberFormat`` at display precision, so typical values are unaffected in
-the UI regardless.
+The frontend's ``decimal`` validator parses these strings to JS numbers, which
+narrows to float64 on read; it renders through ``Intl.NumberFormat`` at display
+precision, so typical values are unaffected in the UI.
+
+Until the sync with Fava's msgspec serialisation, rustfava emitted exact
+number *literals* through ``simplejson``. Both carry full precision; the string
+form is the one the shared frontend now expects.
 """
 
 from __future__ import annotations
@@ -18,16 +19,16 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
-import simplejson
 
 from rustfava.core.charts import dumps
 from rustfava.core.charts import loads
 
 
 def _wire_value(value: Decimal) -> Decimal:
-    """The exact Decimal an exact consumer recovers from the wire."""
-    parsed = simplejson.loads(dumps({"n": value}), use_decimal=True)
-    return Decimal(parsed["n"])
+    """The exact Decimal a consumer recovers from the wire."""
+    wire = loads(dumps({"n": value}))
+    assert isinstance(wire, dict)
+    return Decimal(wire["n"])
 
 
 # A spread of real-ledger and adversarial magnitudes: 2dp fiat, 8dp crypto,
@@ -53,25 +54,11 @@ def test_values_cross_the_wire_exactly(literal: str) -> None:
     assert _wire_value(value) == value
 
 
-@pytest.mark.parametrize(
-    "literal", ["88.571428571428571428571429", "9999999999999999.01"]
-)
-def test_float_parsing_consumer_still_rounds(literal: str) -> None:
-    """A float-parsing read still narrows to float64 (the residual gap).
+def test_api_numbers_are_json_strings() -> None:
+    """Decimals must serialise as JSON strings, keeping their exact digits.
 
-    Documents that plain ``json.loads``/``JSON.parse`` rounds high-precision
-    values — the frontend-decimal step. Flips (this test's premise breaks) if a
-    decimal-aware parser is adopted on the read side.
-    """
-    value = Decimal(literal)
-    assert Decimal(str(loads(dumps({"n": value}))["n"])) != value
-
-
-def test_api_numbers_are_json_numbers_not_strings() -> None:
-    """Report numbers must serialise as JSON numbers, not quoted strings.
-
-    A switch to string/tagged encoding must update this test, so the
-    wire-format contract can't change silently.
+    A switch to another encoding must update this test (and the frontend's
+    ``decimal`` validator), so the wire-format contract can't change silently.
     """
     wire = dumps({"n": Decimal("100.00")})
-    assert '"n":100.00' in wire  # exact number literal, not "100.00" quoted
+    assert '"n":"100.00"' in wire  # trailing zeros kept, not a float

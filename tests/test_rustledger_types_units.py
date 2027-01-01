@@ -16,6 +16,7 @@ from typing import ClassVar
 
 import pytest
 
+from rustfava.rustledger.constants import ACCOUNT_TYPE
 from rustfava.rustledger.types import _amount_to_json
 from rustfava.rustledger.types import _cost_to_json
 from rustfava.rustledger.types import _parse_meta
@@ -103,6 +104,10 @@ def test_custom_value_typed_dict_branches() -> None:
         {"type": "account", "value": "Expenses:Books"}
     )
     assert account.value == "Expenses:Books"
+    # accounts are told apart from plain strings, as in beancount
+    assert account.dtype == ACCOUNT_TYPE
+    currency = RLCustomValue.from_raw({"type": "currency", "value": "USD"})
+    assert (currency.value, currency.dtype) == ("USD", str)
     a_date = RLCustomValue.from_raw({"type": "date", "value": "2020-01-02"})
     assert a_date.value == datetime.date(2020, 1, 2)
     null_date = RLCustomValue.from_raw({"type": "date", "value": None})
@@ -260,3 +265,37 @@ def test_directive_to_json_metaless_and_asdict_values() -> None:
     Custom.values = [AsDictValue()]
     out = directive_to_json(Custom())  # type: ignore[arg-type]
     assert out["values"] == [{"shape": "asdict"}]
+
+
+def test_custom_account_value_round_trips_as_account() -> None:
+    """An account argument keeps its type on the way back to the engine."""
+    data = {
+        "type": "custom",
+        "date": "2020-01-01",
+        "meta": {},
+        "custom_type": "budget",
+        "values": [
+            {"type": "account", "value": "Expenses:Books"},
+            {"type": "string", "value": "monthly"},
+        ],
+    }
+    custom = directive_from_json(data)
+    assert isinstance(custom, RLCustom)
+    assert directive_to_json(custom)["values"] == data["values"]
+
+
+def test_directives_offer_asdict_like_named_tuples() -> None:
+    """Plugins written for beancount's named tuples can call ``_asdict``."""
+    custom = directive_from_json(
+        {
+            "type": "custom",
+            "date": "2020-01-01",
+            "meta": {},
+            "custom_type": "budget",
+            "values": [],
+        }
+    )
+    assert isinstance(custom, RLCustom)
+    as_dict = custom._asdict()
+    assert as_dict["type"] == "budget"
+    assert as_dict["date"] == datetime.date(2020, 1, 1)

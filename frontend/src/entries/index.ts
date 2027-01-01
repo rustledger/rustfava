@@ -2,20 +2,22 @@ import type { ValidationT, Validator } from "../lib/validation.ts";
 import {
   array,
   constant,
-  defaultValue,
+  default_value,
   object,
   optional,
   optional_string,
   string,
   tagged_union,
-  unknown,
 } from "../lib/validation.ts";
-import { Amount, RawAmount } from "./amount.ts";
+import { Amount } from "./amount.ts";
 import { Cost } from "./cost.ts";
 import type { MetadataValue } from "./metadata.ts";
 import { EntryMetadata } from "./metadata.ts";
 import { Position } from "./position.ts";
+import type { CustomValue } from "./tagged.ts";
+import { custom_value } from "./tagged.ts";
 
+export type { CustomValue };
 export { Amount, Cost, EntryMetadata, Position };
 
 /** A posting. */
@@ -23,11 +25,28 @@ export class Posting {
   readonly meta: EntryMetadata;
   readonly account: string;
   readonly amount: string;
+  readonly flag: string;
+  /** The units, cost, and price are only set for booked postings (in the journal). */
+  readonly units: Amount | null;
+  readonly cost: Cost | null;
+  readonly price: Amount | null;
 
-  private constructor(meta: EntryMetadata, account: string, amount: string) {
+  constructor(
+    meta: EntryMetadata,
+    account: string,
+    amount: string,
+    flag = "",
+    units: Amount | null = null,
+    cost: Cost | null = null,
+    price: Amount | null = null,
+  ) {
     this.meta = meta;
     this.account = account;
     this.amount = amount;
+    this.flag = flag;
+    this.units = units;
+    this.cost = cost;
+    this.price = price;
   }
 
   /** Create a new empty Posting. */
@@ -39,39 +58,38 @@ export class Posting {
     return !this.account && !this.amount && this.meta.is_empty();
   }
 
-  /** Set a property and return an updated copy. */
-  set<T extends keyof Posting>(key: T, value: Posting[T]): Posting {
-    const copy = new Posting(this.meta, this.account, this.amount);
+  /** The fields to send to the backend (units, cost, price are only for display). */
+  toJSON(): Pick<Posting, "meta" | "account" | "amount" | "flag"> {
+    const { meta, account, amount, flag } = this;
+    return { meta, account, amount, flag };
+  }
+
+  /** Set a property and return an updated copy (without units, cost, price). */
+  set<K extends "meta" | "account" | "amount" | "flag">(
+    key: K,
+    value: Posting[K],
+  ): Posting {
+    const copy = new Posting(this.meta, this.account, this.amount, this.flag);
     copy[key] = value;
     return copy;
   }
 
   private static raw_validator = object({
-    meta: defaultValue(EntryMetadata.validator, () => new EntryMetadata()),
+    meta: default_value(EntryMetadata.validator, () => new EntryMetadata()),
     account: string,
-    amount: string,
+    amount: optional_string,
+    flag: optional_string,
+    units: optional(Amount.validator),
+    cost: optional(Cost.validator),
+    price: optional(Amount.validator),
   });
 
   static validator: Validator<Posting> = (json) =>
     Posting.raw_validator(json).map(
-      ({ meta, account, amount }) => new Posting(meta, account, amount),
+      ({ meta, account, amount, flag, units, cost, price }) =>
+        new Posting(meta, account, amount, flag, units, cost, price),
     );
 }
-
-/** The properties that all entries share. */
-export interface EntryBaseAttributes {
-  t: string;
-  meta: EntryMetadata;
-  date: string;
-  entry_hash: string;
-}
-
-export const entryBaseValidator = object<EntryBaseAttributes>({
-  t: string,
-  meta: EntryMetadata.validator,
-  date: string,
-  entry_hash: string,
-});
 
 const string_array_validator = array(string);
 const optional_string_array_validator = optional(string_array_validator);
@@ -101,7 +119,9 @@ abstract class EntryBase<T extends string> {
   }
 
   /** Set a property and return an updated copy. */
-  set<T extends keyof typeof this>(key: T, value: (typeof this)[T]): this {
+  set(key: "date", value: string): this;
+  set<K extends keyof typeof this>(key: K, value: (typeof this)[K]): this;
+  set<K extends keyof typeof this>(key: K, value: (typeof this)[K]): this {
     const copy = this.clone();
     copy[key] = value;
     return copy;
@@ -109,10 +129,7 @@ abstract class EntryBase<T extends string> {
 
   /** Set the value for a key and return an updated copy. */
   set_meta(key: string, value: MetadataValue): this {
-    const copy = this.clone();
-    // @ts-expect-error We can mutate it as we just created it and noone has access yet.
-    copy.meta = this.meta.set(key, value);
-    return copy;
+    return this.set("meta", this.meta.set(key, value));
   }
 
   /** Check whether the given entry is marked as duplicate (used in imports). */
@@ -120,28 +137,41 @@ abstract class EntryBase<T extends string> {
     const value = this.meta.get("__duplicate__");
     return value != null && value !== false;
   }
+
+  /** A human-readable summary of the entry as a single string. */
+  summary(): string {
+    return "";
+  }
 }
 
 /** A balance. */
 export class Balance extends EntryBase<"Balance"> {
   readonly account: string;
-  readonly amount: RawAmount;
+  readonly amount: Amount;
+  /** Set if the balance assertion failed. */
+  readonly diff_amount: Amount | null;
 
-  private constructor(
+  constructor(
     meta: EntryMetadata,
     date: string,
     entry_hash: string,
     account: string,
-    amount: RawAmount,
+    amount: Amount,
+    diff_amount: Amount | null = null,
   ) {
     super("Balance", meta, date, entry_hash);
     this.account = account;
     this.amount = amount;
+    this.diff_amount = diff_amount;
   }
 
   /** Create a new empty Balance entry on the date. */
   static empty(date: string): Balance {
-    return new Balance(new EntryMetadata(), date, "", "", RawAmount.empty());
+    return new Balance(new EntryMetadata(), date, "", "", Amount.empty());
+  }
+
+  override summary(): string {
+    return `${this.account} ${this.amount.number} ${this.amount.currency}`;
   }
 
   private static raw_validator = object({
@@ -150,13 +180,43 @@ export class Balance extends EntryBase<"Balance"> {
     date: string,
     entry_hash: string,
     account: string,
-    amount: RawAmount.validator,
+    amount: Amount.validator,
+    diff_amount: optional(Amount.validator),
   });
 
   static validator: Validator<Balance> = (json) =>
     Balance.raw_validator(json).map(
-      ({ date, meta, account, amount, entry_hash }) =>
-        new Balance(meta, date, entry_hash, account, amount),
+      ({ date, meta, account, amount, diff_amount, entry_hash }) =>
+        new Balance(meta, date, entry_hash, account, amount, diff_amount),
+    );
+}
+
+/** A commodity. */
+export class Commodity extends EntryBase<"Commodity"> {
+  readonly currency: string;
+
+  constructor(
+    meta: EntryMetadata,
+    date: string,
+    entry_hash: string,
+    currency: string,
+  ) {
+    super("Commodity", meta, date, entry_hash);
+    this.currency = currency;
+  }
+
+  private static raw_validator = object({
+    t: constant("Commodity"),
+    meta: EntryMetadata.validator,
+    date: string,
+    entry_hash: string,
+    currency: string,
+  });
+
+  static validator: Validator<Commodity> = (json) =>
+    Commodity.raw_validator(json).map(
+      ({ meta, date, entry_hash, currency }) =>
+        new Commodity(meta, date, entry_hash, currency),
     );
 }
 
@@ -167,7 +227,7 @@ export class Document extends EntryBase<"Document"> {
   readonly tags: string[] | null;
   readonly links: string[] | null;
 
-  private constructor(
+  constructor(
     meta: EntryMetadata,
     date: string,
     entry_hash: string,
@@ -206,7 +266,7 @@ export class Event extends EntryBase<"Event"> {
   readonly type: string;
   readonly description: string;
 
-  private constructor(
+  constructor(
     meta: EntryMetadata,
     date: string,
     entry_hash: string,
@@ -241,7 +301,7 @@ export class Note extends EntryBase<"Note"> {
   readonly tags: string[] | null;
   readonly links: string[] | null;
 
-  private constructor(
+  constructor(
     meta: EntryMetadata,
     date: string,
     entry_hash: string,
@@ -260,6 +320,10 @@ export class Note extends EntryBase<"Note"> {
   /** Create a new empty Note entry on the date. */
   static empty(date: string): Note {
     return new Note(new EntryMetadata(), date, "", "", "", null, null);
+  }
+
+  override summary(): string {
+    return `${this.account} - ${this.comment}`;
   }
 
   private static raw_validator = object({
@@ -349,14 +413,14 @@ export class Close extends EntryBase<"Close"> {
 /** A Price entry. */
 export class Price extends EntryBase<"Price"> {
   readonly currency: string;
-  readonly amount: RawAmount;
+  readonly amount: Amount;
 
   constructor(
     meta: EntryMetadata,
     date: string,
     entry_hash: string,
     currency: string,
-    amount: RawAmount,
+    amount: Amount,
   ) {
     super("Price", meta, date, entry_hash);
     this.currency = currency;
@@ -369,7 +433,7 @@ export class Price extends EntryBase<"Price"> {
     date: string,
     entry_hash: string,
     currency: string,
-    amount: RawAmount.validator,
+    amount: Amount.validator,
   });
 
   static validator: Validator<Price> = (json) =>
@@ -448,14 +512,14 @@ export class Query extends EntryBase<"Query"> {
 /** A Custom entry. */
 export class Custom extends EntryBase<"Custom"> {
   readonly type: string; // This is the custom directive type string
-  readonly values: unknown[];
+  readonly values: CustomValue[];
 
   constructor(
     meta: EntryMetadata,
     date: string,
     entry_hash: string,
     type: string, // This is the custom directive type string
-    values: unknown[],
+    values: CustomValue[],
   ) {
     super("Custom", meta, date, entry_hash);
     this.type = type;
@@ -468,7 +532,7 @@ export class Custom extends EntryBase<"Custom"> {
     date: string,
     entry_hash: string,
     type: string,
-    values: array(unknown),
+    values: array(custom_value),
   });
 
   static validator: Validator<Custom> = (json) =>
@@ -478,8 +542,7 @@ export class Custom extends EntryBase<"Custom"> {
     );
 }
 
-const TAGS_RE = /(?:^|\s)#([A-Za-z0-9\-_/.]+)/g;
-const LINKS_RE = /(?:^|\s)\^([A-Za-z0-9\-_/.]+)/g;
+const TAG_OR_LINK_RE = /^([#^])([A-Za-z0-9\-_/.]+)$/;
 
 /** A transaction. */
 export class Transaction extends EntryBase<"Transaction"> {
@@ -490,7 +553,7 @@ export class Transaction extends EntryBase<"Transaction"> {
   readonly links: string[];
   readonly postings: readonly Posting[];
 
-  private constructor(
+  constructor(
     meta: EntryMetadata,
     date: string,
     entry_hash: string,
@@ -537,23 +600,29 @@ export class Transaction extends EntryBase<"Transaction"> {
     return val;
   }
 
-  /** Set narration, tags, and links from a single string. */
+  /** Set narration and trailing tags and links from a single string. */
   set_narration_tags_links(value: string): Transaction {
-    const tags = [...value.matchAll(TAGS_RE)].map((a) => a[1] ?? "");
-    const links = [...value.matchAll(LINKS_RE)].map((a) => a[1] ?? "");
-    const narration = value
-      .replaceAll(TAGS_RE, "")
-      .replaceAll(LINKS_RE, "")
-      .trim();
+    const tags: string[] = [];
+    const links: string[] = [];
+    let narration_end = value.length;
+    const tokens = [...value.matchAll(/\S+/g)];
+    for (const token of tokens.reverse()) {
+      const match = TAG_OR_LINK_RE.exec(token[0]);
+      if (!match) {
+        break;
+      }
+      (match[1] === "#" ? tags : links).push(match[2] ?? "");
+      narration_end = token.index;
+    }
     return new Transaction(
       this.meta,
       this.date,
       this.entry_hash,
       this.flag,
       this.payee,
-      narration,
-      tags,
-      links,
+      value.slice(0, narration_end).trim(),
+      tags.reverse(),
+      links.reverse(),
       this.postings,
     );
   }
@@ -564,6 +633,13 @@ export class Transaction extends EntryBase<"Transaction"> {
       `${this.date} ${this.flag} "${this.payee}" "${this.narration}"` +
       `\n${postings.join("\n")}`
     );
+  }
+
+  override summary(): string {
+    const title = [this.payee, this.narration].filter((s) => s).join(" · ");
+    const posting = this.postings.find((p) => p.account);
+    const posting_info = posting ? `${posting.account} ${posting.amount}` : "";
+    return [title, posting_info].filter((s) => s).join(" - ");
   }
 
   toJSON(): ValidationT<typeof Transaction.raw_validator> {
@@ -622,9 +698,10 @@ export class Transaction extends EntryBase<"Transaction"> {
 }
 
 /** Validate an Entry. */
-export const entryValidator = tagged_union("t", {
+export const entry_validator = tagged_union("t", {
   Balance: Balance.validator,
   Close: Close.validator,
+  Commodity: Commodity.validator,
   Custom: Custom.validator,
   Document: Document.validator,
   Event: Event.validator,
@@ -637,4 +714,16 @@ export const entryValidator = tagged_union("t", {
 });
 
 /** A Beancount entry, currently only supports some of the types. */
-export type Entry = ValidationT<typeof entryValidator>;
+export type Entry = ValidationT<typeof entry_validator>;
+
+/** The types that the entry component supports. */
+export type EditableEntry = Balance | Note | Transaction;
+
+/** Type guard for editable entry. */
+export function is_editable(entry: Entry): entry is EditableEntry {
+  return (
+    entry instanceof Balance ||
+    entry instanceof Note ||
+    entry instanceof Transaction
+  );
+}

@@ -11,7 +11,7 @@
 
 <span>
   {#each store.values() as [option, name] (option)}
-    <label class="button" class:muted={$store !== option}>
+    <label class={["button", $store !== option && "muted"]}>
       <input type="radio" bind:group={$store} value={option} />
       {name}
     </label>
@@ -23,13 +23,13 @@
     display: none;
   }
 
-  label + label {
-    margin-left: 0.125rem;
-  }
-
   @media print {
     label {
       display: none;
     }
+  }
+
+  label + label {
+    margin-left: 0.125rem;
   }
 </style>

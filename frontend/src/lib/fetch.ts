@@ -1,4 +1,4 @@
-import { isJsonObject, object, string } from "./validation.ts";
+import { is_json_object, object, string } from "./validation.ts";
 
 export class FetchError extends Error {}
 
@@ -21,13 +21,14 @@ export class FetchInvalidResponseError extends FetchError {
   }
 }
 
-const error_response_validator = object({ error: string });
+const error_response_validator = object({ detail: string });
 
 /**
  * Fetch JSON content, also handling an HTTP error status.
  *
- * Checks for an object at the top JSON level. For errors, looks
- * for an error message like `{ "error": "error message" }
+ * Checks for an object at the top JSON level. For errors, looks for the
+ * `detail` member of a Problem Details object (RFC 9457) like
+ * `{ "title": "NotFoundError", "status": 404, "detail": "error message" }`
  */
 export async function fetch_json(
   input: URL,
@@ -35,15 +36,16 @@ export async function fetch_json(
 ): Promise<Record<string, unknown>> {
   const response = await fetch(input, init);
   const json: unknown = await response.json().catch(() => null);
+  init?.signal?.throwIfAborted();
   if (!response.ok) {
     throw new FetchHTTPError(
       error_response_validator(json)
-        .map((d) => d.error)
+        .map((d) => d.detail)
         .unwrap_or(null),
       response.status,
     );
   }
-  if (!isJsonObject(json)) {
+  if (!is_json_object(json)) {
     throw new FetchInvalidResponseError("Not a valid JSON object");
   }
   return json;
@@ -59,6 +61,7 @@ export async function fetch_text(
   const response = await fetch(input, init);
   if (!response.ok) {
     const message = await response.text().catch(() => null);
+    init?.signal?.throwIfAborted();
     throw new FetchHTTPError(message, response.status);
   }
   return response.text();

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from rustfava.helpers import RustfavaAPIError
 
 if TYPE_CHECKING:  # pragma: no cover
+    from rustfava.beans.abc import Document
     from rustfava.core import RustfavaLedger
 
 
@@ -25,6 +26,23 @@ class NotAValidAccountError(RustfavaAPIError):
 
     def __init__(self, account: str) -> None:
         super().__init__(f"Not a valid account: '{account}'")
+
+
+def resolved_document_path(document: Document) -> Path:
+    """The file a Document entry points at: absolute, with symlinks followed.
+
+    A relative path is relative to the file that the entry is written in, not
+    to the working directory. Compare documents by this, not by
+    ``Document.filename``, which is the path as its directive gives it: the
+    same file reached through a symlink, or written relatively, is spelled
+    differently there.
+    """
+    path = Path(document.filename)
+    if not path.is_absolute():
+        source = document.meta.get("filename")
+        if isinstance(source, str) and not source.startswith("<"):
+            path = Path(source).parent / path
+    return path.resolve()
 
 
 def is_document_or_import_file(filename: str, ledger: RustfavaLedger) -> bool:

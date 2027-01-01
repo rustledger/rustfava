@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from abc import ABC
 from abc import abstractmethod
-from typing import Any
 from typing import TYPE_CHECKING
 
 # Try to import beancount types for backwards compatibility
@@ -19,7 +18,7 @@ except ImportError:  # pragma: no cover
     _bc_position = None  # type: ignore[assignment]
 
 if TYPE_CHECKING:  # pragma: no cover
-    import datetime
+    import datetime as dt
     from collections.abc import Mapping
     from collections.abc import Sequence
     from decimal import Decimal
@@ -28,7 +27,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from rustfava.beans import protocols
 
     MetaValue: TypeAlias = (
-        str | int | bool | Decimal | datetime.date | protocols.Amount
+        str | int | bool | Decimal | dt.date | protocols.Amount | None
     )
     Meta: TypeAlias = Mapping[str, MetaValue]
     TagsOrLinks: TypeAlias = set[str] | frozenset[str]
@@ -96,7 +95,7 @@ class Directive(ABC):
 
     @property
     @abstractmethod
-    def date(self) -> datetime.date:
+    def date(self) -> dt.date:
         """Metadata of the directive."""
 
     @property
@@ -150,12 +149,17 @@ class Balance(Directive):
     @property
     @abstractmethod
     def amount(self) -> protocols.Amount:
-        """Balance amount."""
+        """Balance amount of the directive."""
 
     @property
     @abstractmethod
     def diff_amount(self) -> protocols.Amount | None:
-        """Difference amount if balance failed."""
+        """Diff amount if balance mis-matches."""
+
+    @property
+    @abstractmethod
+    def tolerance(self) -> Decimal | None:
+        """Tolerance for balance check."""
 
 
 class Commodity(Directive):
@@ -186,7 +190,7 @@ class Custom(Directive):
 
     @property
     @abstractmethod
-    def values(self) -> Sequence[Any]:
+    def values(self) -> Sequence[protocols.ValueType]:
         """Custom values."""
 
 
@@ -205,12 +209,12 @@ class Document(Directive):
 
     @property
     @abstractmethod
-    def tags(self) -> frozenset[str]:
+    def tags(self) -> frozenset[str] | None:
         """Entry tags."""
 
     @property
     @abstractmethod
-    def links(self) -> frozenset[str]:
+    def links(self) -> frozenset[str] | None:
         """Entry links."""
 
 
@@ -219,8 +223,13 @@ class Event(Directive):
 
     @property
     @abstractmethod
-    def account(self) -> str:
-        """Account of the directive."""
+    def type(self) -> str:
+        """Type of the event."""
+
+    @property
+    @abstractmethod
+    def description(self) -> str:
+        """Description of the event."""
 
 
 class Note(Directive):
@@ -236,6 +245,16 @@ class Note(Directive):
     def comment(self) -> str:
         """Note comment."""
 
+    @property
+    @abstractmethod
+    def tags(self) -> frozenset[str] | None:
+        """Entry tags."""
+
+    @property
+    @abstractmethod
+    def links(self) -> frozenset[str] | None:
+        """Entry links."""
+
 
 class Open(Directive):
     """A Beancount Open directive."""
@@ -247,7 +266,7 @@ class Open(Directive):
 
     @property
     @abstractmethod
-    def currencies(self) -> Sequence[str]:
+    def currencies(self) -> Sequence[str] | None:
         """Valid currencies for the account."""
 
     @property

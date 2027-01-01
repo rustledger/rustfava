@@ -2,12 +2,30 @@
 
 from __future__ import annotations
 
+from typing import Literal
 from typing import Protocol
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover
-    import datetime
+    import datetime as dt
     from decimal import Decimal
+
+
+class ValueType(Protocol):
+    """A value of a custom directive, with its type."""
+
+    @property
+    def value(self) -> str | bool | dt.date | Decimal | Amount:
+        """The value."""
+
+    @property
+    def dtype(self) -> type | Literal["<AccountDummy>"]:
+        """The type of the value.
+
+        This is a Python type, except for account values, where it is the
+        ``"<AccountDummy>"`` sentinel string from
+        ``beancount.core.account.TYPE``.
+        """
 
 
 class Amount(Protocol):
@@ -34,7 +52,7 @@ class Cost(Protocol):
         """Currency of the cost."""
 
     @property
-    def date(self) -> datetime.date:
+    def date(self) -> dt.date:
         """Date of the cost."""
 
     @property
@@ -58,7 +76,7 @@ class CostSpec(Protocol):
         """Currency of the cost."""
 
     @property
-    def date(self) -> datetime.date | None:
+    def date(self) -> dt.date | None:
         """Date of the cost."""
 
     @property

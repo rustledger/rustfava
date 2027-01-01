@@ -1,16 +1,19 @@
 <script lang="ts">
-  import { urlFor } from "../helpers.ts";
+  import { url_for } from "../helpers.ts";
   import { _ } from "../i18n.ts";
-  import { keyboardShortcut } from "../keyboard-shortcuts.ts";
-  import { errors, extensions, ledgerData } from "../stores/index.ts";
+  import {
+    keyboard_shortcut,
+    show_keyboard_shortcuts,
+  } from "../keyboard-shortcuts.ts";
+  import { errors, extensions, ledger_data } from "../stores/index.ts";
   import AccountSelector from "./AccountSelector.svelte";
   import Link from "./SidebarLink.svelte";
 
-  const truncate = (s: string) => (s.length < 25 ? s : `${s.slice(25)}…`);
+  const truncate = (s: string) => (s.length <= 25 ? s : `${s.slice(0, 24)}…`);
 
-  let user_queries = $derived($ledgerData.user_queries);
-  let upcoming_events_count = $derived($ledgerData.upcoming_events_count);
-  let sidebar_links = $derived($ledgerData.sidebar_links);
+  let user_queries = $derived($ledger_data.user_queries);
+  let upcoming_events_count = $derived($ledger_data.upcoming_events_count);
+  let sidebar_links = $derived($ledger_data.sidebar_links);
   let extension_reports = $derived(
     $extensions.filter((e) => e.report_title != null),
   );
@@ -18,8 +21,8 @@
 
 {#if sidebar_links.length}
   <ul class="navigation">
-    {#each sidebar_links as [label, link] (link)}
-      <Link report={link} name={label} remote />
+    {#each sidebar_links as [label, link], index (index)}
+      <Link report={link} name={label} raw_url />
     {/each}
   </ul>
 {/if}
@@ -31,9 +34,9 @@
   <Link report="query" name={_("Query")} key="g q">
     {#if user_queries.length}
       <ul class="submenu">
-        {#each user_queries as { query_string, name } (query_string)}
+        {#each user_queries as { query_string, name }, index (index)}
           <li>
-            <a href={$urlFor("query/", { query_string })}>{truncate(name)}</a>
+            <a href={$url_for("query/", { query_string })}>{truncate(name)}</a>
           </li>
         {/each}
       </ul>
@@ -59,9 +62,12 @@
     <a
       href="#add-transaction"
       class="secondary add-transaction"
+      aria-label={_("Add Journal Entry")}
       title={_("Add Journal Entry")}
-      {@attach keyboardShortcut("n")}>+</a
+      {@attach keyboard_shortcut("n")}
     >
+      +
+    </a>
   </Link>
   {#if $errors.length > 0}
     <Link
@@ -71,10 +77,28 @@
     />
   {/if}
   <Link report="import" name={_("Import")} key="g n">
-    <a href="#export" class="secondary" title={_("Export")}>⬇</a>
+    <a
+      href="#export"
+      class="secondary"
+      aria-label={_("Export")}
+      title={_("Export")}
+    >
+      ⬇
+    </a>
   </Link>
   <Link report="options" name={_("Options")} key="g o" />
-  <Link report="help" name={_("Help")} key="g H" />
+  <Link report="help" name={_("Help")} key="g H">
+    <button
+      type="button"
+      class="secondary link"
+      aria-label={_("Show keyboard shortcuts")}
+      title={_("Show keyboard shortcuts")}
+      onclick={show_keyboard_shortcuts}
+      {@attach keyboard_shortcut("?")}
+    >
+      ?
+    </button>
+  </Link>
 </ul>
 {#if extension_reports.length}
   <ul class="navigation">

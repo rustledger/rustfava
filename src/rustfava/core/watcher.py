@@ -179,11 +179,21 @@ class WatchfilesWatcher(WatcherBase):
             self._watchers[1].stop()
 
     def _get_latest_mtime(self) -> int:
-        return (
-            max(self._watchers[0].mtime, self._watchers[1].mtime)
-            if self._watchers
-            else 0
-        )
+        if not self._watchers or not self._paths:
+            return 0
+        latest = max(self._watchers[0].mtime, self._watchers[1].mtime)
+        # watchfiles reports a change a moment after it happened, since it
+        # waits to group changes. A check that comes right behind an edit would
+        # then answer "nothing changed" and the ledger as it was would be
+        # served once more. The watched files are few, so also read their
+        # times directly, which is never late; the threads still cover the
+        # folders and files that are replaced or removed.
+        for path in self._paths[0]:
+            try:
+                latest = max(latest, path.stat().st_mtime_ns)
+            except OSError:
+                continue
+        return latest
 
 
 class Watcher(WatcherBase):
@@ -217,3 +227,23 @@ class Watcher(WatcherBase):
 
     def _get_latest_mtime(self) -> int:
         return max(self._mtimes())
+
+
+def choose_watcher_for_path(
+    path: Path, *, force_polling: bool = False
+) -> WatcherBase:
+    """Return a watcher suitable for a ledger at the given path."""
+    if force_polling:
+        return Watcher()
+    absolute_path = path.absolute()
+    contains_symlink = any(
+        candidate.is_symlink()
+        for candidate in (absolute_path, *absolute_path.parents)
+    )
+    if contains_symlink:
+        log.warning(
+            "Path %s contains a symlink, falling back to polling watcher.",
+            path,
+        )
+        return Watcher()
+    return WatchfilesWatcher()

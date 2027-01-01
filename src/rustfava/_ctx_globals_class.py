@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from flask import request
 
 from rustfava.core.conversion import conversion_from_str
-from rustfava.util.date import INTERVALS
+from rustfava.util.date import get_interval
 from rustfava.util.date import Month
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -42,7 +42,10 @@ class Context:
     @cached_property
     def interval(self) -> Interval:
         """Interval to group by."""
-        return INTERVALS.get(request.args.get("interval", "").lower(), Month)
+        fye = self.ledger.fava_options.fiscal_year_end
+        value = request.args.get("interval", "")
+        interval = get_interval(value, fye)
+        return interval if interval and interval.key == value else Month
 
     @cached_property
     def filtered(self) -> FilteredLedger:

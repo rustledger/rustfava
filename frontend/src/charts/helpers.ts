@@ -1,28 +1,30 @@
 import { hcl } from "d3-color";
 import { scaleOrdinal } from "d3-scale";
-import { derived, get as store_get } from "svelte/store";
+import { derived } from "svelte/store";
 
-import { currentTimeFilterDateFormat } from "../stores/format.ts";
+import { current_url } from "../reports/report-url.ts";
 import { accounts, currencies_sorted } from "../stores/index.ts";
 import { operating_currency } from "../stores/options.ts";
 
 /**
- * Set the time filter to the given value (formatted according to the current interval).
- * @param date - a date.
- * @returns A URL for the given interval.
+ * Get an URL to set the time filter to the given value.
  */
-export function urlForTimeFilter(date: Date): string {
-  const url = new URL(window.location.href);
-  url.searchParams.set("time", store_get(currentTimeFilterDateFormat)(date));
-  return url.toString();
-}
+export const url_for_time_filter = derived(
+  current_url.url,
+  ($url) =>
+    (time: string): string => {
+      const url = new URL($url);
+      url.searchParams.set("time", time);
+      return url.toString();
+    },
+);
 
 /**
  * Include zero in the extent.
  *
  * For convenience this also turns a empty extent into [0,1].
  */
-export function includeZero([from, to]:
+export function include_zero([from, to]:
   | [number, number]
   | [undefined, undefined]): [number, number] {
   if (from === undefined) {
@@ -36,7 +38,7 @@ export function includeZero([from, to]:
  *
  * For convenience this also turns a empty extent into [0,1].
  */
-export function padExtent([from, to]:
+export function pad_extent([from, to]:
   | [number, number]
   | [undefined, undefined]): [number, number] {
   if (from === undefined) {
@@ -51,7 +53,10 @@ export function padExtent([from, to]:
  * @param domain - The domain of values to filter.
  * @param count - The number of ticks that should be returned.
  */
-export function filterTicks(domain: string[], count: number): string[] {
+export function filter_ticks(
+  domain: readonly string[],
+  count: number,
+): readonly string[] {
   if (domain.length <= count) {
     return domain;
   }
@@ -68,11 +73,11 @@ export function filterTicks(domain: string[], count: number): string[] {
  * @param chroma - optional, the chroma channel value.
  * @param luminance - optional, the luminance channel value.
  */
-export function hclColorRange(
+export function hcl_color_range(
   count: number,
   chroma = 45,
   luminance = 70,
-): string[] {
+): readonly string[] {
   const offset = 270;
   const delta = 360 / count;
   const colors = [...Array(count).keys()].map((index) => {
@@ -82,8 +87,8 @@ export function hclColorRange(
   return colors.map((c) => c.toString());
 }
 
-export const colors10 = hclColorRange(10);
-export const colors15 = hclColorRange(15, 30, 80);
+export const colors10 = hcl_color_range(10);
+export const colors15 = hcl_color_range(15, 30, 80);
 
 /*
  * The color scales for the charts.
@@ -91,17 +96,17 @@ export const colors15 = hclColorRange(15, 30, 80);
  * The scales for treemap and sunburst charts will be initialised with all
  * accounts on page init and currencies with all commodities.
  */
-export const scatterplotScale = scaleOrdinal(colors10);
+export const scatterplot_scale = scaleOrdinal(colors10);
 
-export const treemapScale = derived(accounts, ($accounts) =>
+export const treemap_scale = derived(accounts, ($accounts) =>
   scaleOrdinal(colors15).domain($accounts),
 );
 
-export const sunburstScale = derived(accounts, ($accounts) =>
+export const sunburst_scale = derived(accounts, ($accounts) =>
   scaleOrdinal(colors10).domain($accounts),
 );
 
-export const currenciesScale = derived(
+export const currencies_scale = derived(
   [operating_currency, currencies_sorted],
   ([$operating_currency, $currencies_sorted]) =>
     scaleOrdinal(colors10).domain([

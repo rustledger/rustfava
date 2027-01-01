@@ -1,16 +1,17 @@
 <script lang="ts">
-  import AutocompleteInput from "../AutocompleteInput.svelte";
-  import { urlForAccount } from "../helpers.ts";
+  import AutocompleteInput from "../components/AutocompleteInput.svelte";
+  import { url_for_account } from "../helpers.ts";
   import { _ } from "../i18n.ts";
   import { router } from "../router.ts";
   import { accounts } from "../stores/index.ts";
 
   let value = $state("");
+  let autocomplete = $state.raw<{ blur: () => void }>();
 
-  function select(el: HTMLInputElement) {
+  function select() {
     if (value) {
-      router.navigate($urlForAccount(value));
-      el.blur();
+      router.navigate($url_for_account(value));
+      autocomplete?.blur();
       value = "";
     }
   }
@@ -19,11 +20,12 @@
 <li>
   <AutocompleteInput
     bind:value
+    bind:this={autocomplete}
     placeholder={_("Go to account")}
     suggestions={$accounts}
     key="g a"
-    onSelect={select}
-    onEnter={select}
+    onselect={select}
+    onenter={select}
   />
 </li>
 

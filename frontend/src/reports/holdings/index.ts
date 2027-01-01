@@ -1,16 +1,13 @@
 import { get_query } from "../../api/index.ts";
-import { getUrlPath } from "../../helpers.ts";
+import { get_url_path } from "../../helpers.ts";
 import { _ } from "../../i18n.ts";
-import { getURLFilters } from "../../stores/filters.ts";
+import { get_url_filters } from "../../stores/filters.ts";
 import type { QueryResultTable } from "../query/query_table.ts";
 import { Route } from "../route.ts";
 import Holdings from "./Holdings.svelte";
 
 export type HoldingsReportType =
-  | "all"
-  | "by_account"
-  | "by_currency"
-  | "by_cost_currency";
+  "all" | "by_account" | "by_currency" | "by_cost_currency";
 
 const to_report_type = (s: string | null): HoldingsReportType =>
   s === "by_account" || s === "by_currency" || s === "by_cost_currency"
@@ -76,14 +73,14 @@ export interface HoldingsReportProps {
 export const holdings = new Route<HoldingsReportProps>(
   "holdings",
   Holdings,
-  async (url) => {
-    const [, key = ""] = getUrlPath(url).unwrap().split("/");
+  async (url, signal) => {
+    const [, key = ""] = get_url_path(url).unwrap().split("/");
     const aggregation_key = to_report_type(key);
     const query_string = QUERIES[aggregation_key];
-    const query_result_table = await get_query({
-      query_string,
-      ...getURLFilters(url),
-    });
+    const query_result_table = await get_query(
+      { query_string, ...get_url_filters(url) },
+      signal,
+    );
     if (query_result_table.t !== "table") {
       throw new Error("Internal error: expected a query result table");
     }

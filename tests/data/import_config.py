@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 import csv
-import datetime
-from contextlib import suppress
+import datetime as dt
 from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from beangulp import Importer
+from beangulp.importer import Importer
 
 from rustfava.beans import create
-from rustfava.beans.ingest import BeanImporterProtocol
 
 try:
     from typing import override
@@ -21,12 +19,13 @@ except ImportError:
 
 if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Sequence
-    from typing import Any
+
+    from beancount.core import data
 
     from rustfava.beans.abc import Directive
-    from rustfava.beans.ingest import FileMemo
+    from rustfava.beans.protocols import Amount
 
-DATE = datetime.date(2022, 12, 12)
+DATE = dt.date(2022, 12, 12)
 
 
 class TestBeangulpImporterNoExtraction(Importer):
@@ -41,7 +40,7 @@ class TestBeangulpImporterNoExtraction(Importer):
         return "Assets:Checking"
 
     @override
-    def date(self, filepath: str) -> datetime.date:
+    def date(self, filepath: str) -> dt.date:
         return DATE
 
 
@@ -49,7 +48,7 @@ class TestBeangulpImporter(TestBeangulpImporterNoExtraction):
     """Importer with the beangulp interface."""
 
     @override
-    def extract(self, filepath: str, existing: Any) -> list[Directive]:  # ty:ignore[invalid-method-override]
+    def extract(self, filepath: str, existing: data.Entries) -> data.Entries:
         entries: list[Directive] = []
         path = Path(filepath)
         account = self.account(filepath)
@@ -58,12 +57,14 @@ class TestBeangulpImporter(TestBeangulpImporterNoExtraction):
         with path.open(encoding="utf-8") as file_:
             csv_reader = csv.DictReader(file_, delimiter=";")
             for index, row in enumerate(csv_reader):
-                meta: dict[str, str | int] = {
+                meta: dict[str, str | int | Decimal | Amount] = {
                     "filename": filepath,
                     "lineno": index,
                     "__source__": ";".join(list(row.values())),
+                    "decimal_value": Decimal(10),
+                    "amount_value": create.amount("10 USD"),
                 }
-                date = datetime.date.fromisoformat(row["Buchungsdatum"])
+                date = dt.date.fromisoformat(row["Buchungsdatum"])
                 desc = row["Umsatztext"]
 
                 if not row["IBAN"]:
@@ -107,81 +108,66 @@ class TestBeangulpImporter(TestBeangulpImporterNoExtraction):
                 create.amount("10 USD"),
             )
             entries.append(bal)
-        return entries
+        return entries  # type: ignore[return-value]  # ty:ignore[invalid-explicit-return]
 
 
-class TestImporter(BeanImporterProtocol):
-    """Test importer for rustfava."""
+class TestImporter(Importer):
+    """Test importer for Fava."""
 
-    account = "Assets:Checking"
+    _account = "Assets:Checking"
     currency = "EUR"
 
     @override
-    def identify(self, file: FileMemo) -> bool:
-        return Path(file.name).name == "import.csv"
+    def identify(self, filepath: str) -> bool:
+        return Path(filepath).name == "import.csv"
 
     @override
-    def file_name(self, file: FileMemo) -> str:
-        return f"examplebank.{Path(file.name).name}"
+    def filename(self, filepath: str) -> str:
+        return f"examplebank.{Path(filepath).name}"
 
     @override
-    def file_account(self, file: FileMemo) -> str:
-        return self.account
+    def account(self, filepath: str) -> str:
+        return self._account
 
     @override
-    def file_date(self, file: FileMemo) -> datetime.date:
+    def date(self, filepath: str) -> dt.date:
         return DATE
 
     @override
     def extract(
         self,
-        file: FileMemo,
-        **_kwargs: Any,
-    ) -> list[Directive]:
+        filepath: str,
+        existing: data.Entries,
+    ) -> data.Entries:
         importer = TestBeangulpImporter()
-        return importer.extract(file.name, existing=[])
+        return importer.extract(filepath, existing=[])
 
 
 class TestImporterThatErrorsOnExtract(TestImporter):
     @override
     def extract(
         self,
-        file: FileMemo,
-        **_kwargs: Any,
-    ) -> list[Directive]:
+        filepath: str,
+        existing: data.Entries,
+    ) -> data.Entries:
         raise TypeError
-
-
-def _example_noop_importer_legacy_hook(
-    files_entries: list[tuple[str, list[Directive]]],
-    _existing: Sequence[Directive],
-) -> list[tuple[str, list[Directive]]]:
-    for e in files_entries:
-        assert len(e) == 2
-    return files_entries
 
 
 def _example_noop_importer_hook(
     files_entries_accounts_importers: list[
-        tuple[str, list[Directive], str, BeanImporterProtocol | Importer]
+        tuple[str, list[Directive], str, Importer]
     ],
     _existing: Sequence[Directive],
-) -> list[tuple[str, list[Directive], str, BeanImporterProtocol | Importer]]:
+) -> list[tuple[str, list[Directive], str, Importer]]:
     for e in files_entries_accounts_importers:
         assert len(e) == 4
     return files_entries_accounts_importers
 
 
-HOOKS = [_example_noop_importer_legacy_hook, _example_noop_importer_hook]
+HOOKS = [_example_noop_importer_hook]
 
 
-with suppress(ImportError):  # pragma: no cover
-    from beancount.ingest import extract  # type: ignore[import-not-found]
-
-    HOOKS.append(extract.find_duplicate_entries)
-
-
-CONFIG: list[BeanImporterProtocol | Importer] = [
+CONFIG: list[Importer] = [
     TestImporter(),
     TestImporterThatErrorsOnExtract(),
     TestBeangulpImporter(),

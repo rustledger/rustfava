@@ -22,10 +22,12 @@ export type FavaChart = HierarchyChart | BarChart | ScatterPlot | LineChart;
  */
 export interface ParsedFavaChart {
   readonly label: string | null;
-  with_context($chartContext: ChartContext): FavaChart;
+  /** A stable identifier for the chart, used in the URL - defaults to the label. */
+  readonly key?: string | null;
+  with_context($chart_context: ChartContext): FavaChart;
 }
 
-export const chart_validator: Validator<ParsedFavaChart[]> = array(
+export const charts_validator: Validator<ParsedFavaChart[]> = array(
   tagged_union("type", {
     balances: ParsedLineChart.validator,
     bar: ParsedBarChart.validator,

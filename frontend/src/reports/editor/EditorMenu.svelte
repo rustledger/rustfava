@@ -3,9 +3,9 @@
   import type { Snippet } from "svelte";
 
   import type { CodemirrorBeancount } from "../../codemirror/types.ts";
-  import { urlFor } from "../../helpers.ts";
+  import { url_for } from "../../helpers.ts";
   import { _ } from "../../i18n.ts";
-  import { modKey } from "../../keyboard-shortcuts.ts";
+  import { MOD_KEY } from "../../keyboard-shortcuts.ts";
   import { router } from "../../router.ts";
   import { insert_entry } from "../../stores/fava_options.ts";
   import AppMenu from "./AppMenu.svelte";
@@ -24,12 +24,10 @@
 
   let { file_path, editor, codemirror_beancount, children }: Props = $props();
 
-  function goToFileAndLine(filename: string, line?: number) {
-    const url = $urlFor("editor/", { file_path: filename, line });
-    // only load if the file changed.
-    const load = filename !== file_path;
-    router.navigate(url, load);
-    if (!load && line != null) {
+  function go_to_file_and_line(filename: string, line?: number) {
+    const url = $url_for("editor/", { file_path: filename, line });
+    router.navigate(url);
+    if (filename === file_path && line != null) {
       // Scroll to line if we didn't change to a different file.
       editor.dispatch(codemirror_beancount.scroll_to_line(editor.state, line));
       editor.focus();
@@ -44,7 +42,7 @@
         is_root
         node={$sources_tree}
         on_select={(source: string) => {
-          goToFileAndLine(source);
+          go_to_file_and_line(source);
         }}
         selected={file_path}
       ></Sources>
@@ -55,13 +53,13 @@
       >
         {_("Align Amounts")}
         {#snippet right()}
-          <Key key={[modKey, "d"]} />
+          <Key key={[MOD_KEY, "d"]} />
         {/snippet}
       </AppMenuSubItem>
       <AppMenuSubItem action={() => codemirror_beancount.toggleComment(editor)}>
         {_("Toggle Comment (selection)")}
         {#snippet right()}
-          <Key key={[modKey, "/"]} />
+          <Key key={[MOD_KEY, "/"]} />
         {/snippet}
       </AppMenuSubItem>
       <AppMenuSubItem action={() => codemirror_beancount.unfoldAll(editor)}>
@@ -83,7 +81,7 @@
           <AppMenuSubItem
             title={`${opt.filename}:${opt.lineno.toString()}`}
             action={() => {
-              goToFileAndLine(opt.filename, opt.lineno - 1);
+              go_to_file_and_line(opt.filename, opt.lineno - 1);
             }}
           >
             {opt.re}

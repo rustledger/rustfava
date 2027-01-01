@@ -29,9 +29,8 @@ development.
 You can run the tests with `just test` and the linters by running `just lint`.
 Run `just --list` to see all available recipes. After any changes to the
 Javascript code, you will need to re-build the frontend, which you can do by
-running `just frontend`. If you are working on the frontend code, running
-`bun run dev` in the `frontend` folder will watch for file changes and rebuild
-the Javascript bundle continuously.
+running `just frontend`. If you are working on the frontend code, `just watch` reruns that build whenever
+a file in `frontend/src` or `frontend/css` changes.
 
 Contributions are very welcome, just open a PR on
 [GitHub](https://github.com/rustledger/rustfava/pulls).

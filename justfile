@@ -28,6 +28,11 @@ frontend:
 frontend-deps:
     cd frontend && bun install
 
+# Rebuild the frontend whenever its sources change
+[group('build')]
+watch: frontend-deps
+    uv run watchfiles "just frontend" frontend/src frontend/css
+
 # ============================================================================
 # Python Development
 # ============================================================================
@@ -202,20 +207,10 @@ bql-grammar: _venv
 # Translations
 # ============================================================================
 
-# Extract translation strings
+# Extract translation strings (the mappings are in pyproject.toml, [tool.babel])
 [group('i18n')]
 translations-extract: _venv
-    uv run pybabel extract -F src/rustfava/translations/babel.conf -o src/rustfava/translations/messages.pot .
-
-# Push translations to POEditor (requires POEDITOR_TOKEN)
-[group('i18n')]
-translations-push: _venv translations-extract
-    uv run --group scripts contrib/scripts.py upload-translations
-
-# Fetch translations from POEditor (requires POEDITOR_TOKEN)
-[group('i18n')]
-translations-fetch: _venv
-    uv run --group scripts contrib/scripts.py download-translations
+    uv run pybabel extract --omit-header --mapping-file=pyproject.toml --output-file=src/rustfava/translations/messages.pot .
 
 # ============================================================================
 # Distribution
@@ -273,9 +268,9 @@ update-github-actions:
 # Release
 # ============================================================================
 
-# Pre-release tasks (BQL grammar + translations)
+# Pre-release tasks (BQL grammar + translation catalog)
 [group('release')]
-before-release: bql-grammar translations-push translations-fetch
+before-release: bql-grammar translations-extract
 
 # ============================================================================
 # Cleanup
@@ -287,7 +282,6 @@ clean: mostlyclean
     find src/rustfava/static ! -name 'favicon.ico' -type f -exec rm -f {} +
     find src/rustfava/translations -name '*.mo' -delete
     rm -rf src/rustfava.egg-info
-    rm -rf src/rustfava/translations/messages.pot
 
 # Remove caches and generated files
 [group('clean')]

@@ -2,21 +2,15 @@
 
 from __future__ import annotations
 
-import json
 from collections import defaultdict
-from dataclasses import dataclass
-from dataclasses import fields
-from dataclasses import is_dataclass
-from datetime import date
-from decimal import Decimal
 from re import Pattern
-from typing import Any
 from typing import TYPE_CHECKING
 
-import simplejson
+import msgspec
 from flask.json.provider import JSONProvider
+from markupsafe import Markup
+from msgspec import Struct
 
-from rustfava.beans.abc import Position
 from rustfava.beans.abc import Transaction
 from rustfava.beans.account import account_tester
 from rustfava.beans.flags import FLAG_UNREALIZED
@@ -24,13 +18,20 @@ from rustfava.beans.helpers import slice_entry_dates
 from rustfava.core.conversion import conversion_from_str
 from rustfava.core.inventory import CounterInventory
 from rustfava.core.module_base import FavaModule
-from rustfava.rustledger.constants import Booking
 from rustfava.rustledger.constants import MISSING
 from rustfava.util import listify
+from rustfava.util.date import FiscalYearEnd
+
+try:
+    from typing import override
+except ImportError:  # pragma: no cover
+    from typing import override
 
 if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Iterable
     from collections.abc import Mapping
+    from datetime import date
+    from decimal import Decimal
 
     from rustfava.core import FilteredLedger
     from rustfava.core.conversion import Conversion
@@ -39,70 +40,54 @@ if TYPE_CHECKING:  # pragma: no cover
     from rustfava.util.date import Interval
 
 
-ZERO = Decimal()
-
-
-def _json_default(o: Any) -> Any:
-    """Specific serialisation for some data types.
-
-    ``Decimal`` is handled natively by ``simplejson`` (``use_decimal``), which
-    emits it as an exact number literal instead of a lossy ``float``.
-    """
-    if isinstance(o, (date, Booking, Position)):
-        return str(o)
-    if isinstance(o, (set, frozenset)):
-        return list(o)
+def _enc_hook(o: object) -> object:
+    """Specific serialisation for data types unknown to msgspec."""
     if isinstance(o, Pattern):
         return o.pattern
-    if is_dataclass(o):
-        return {field.name: getattr(o, field.name) for field in fields(o)}
+    if isinstance(o, Markup):
+        return str(o)
+    if isinstance(o, FiscalYearEnd):
+        return {"month": o.month, "day": o.day}
     if o is MISSING:  # pragma: no cover
         return None
-    raise TypeError  # pragma: no cover
+    msg = f"Unsupported type: {type(o)}"  # pragma: no cover
+    raise NotImplementedError(msg)  # pragma: no cover
 
 
-def dumps(obj: Any, **_kwargs: Any) -> str:
-    """Dump as a JSON string, emitting Decimals as exact number literals."""
-    return simplejson.dumps(
-        obj,
-        sort_keys=True,
-        separators=(",", ":"),
-        default=_json_default,
-        use_decimal=True,
-    )
+_encoder = msgspec.json.Encoder(enc_hook=_enc_hook, order="sorted")
+_decoder = msgspec.json.Decoder()
 
 
-def loads(s: str | bytes) -> Any:
+def dumps(obj: object) -> str:
+    """Dump as a JSON string."""
+    return _encoder.encode(obj).decode("utf-8")
+
+
+def loads(s: str | bytes) -> object:
     """Load a JSON string."""
-    return json.loads(s)
+    return _decoder.decode(s)
 
 
 class RustfavaJSONProvider(JSONProvider):
     """Use custom JSON encoder and decoder."""
 
-    def dumps(self, obj: Any, **_kwargs: Any) -> str:  # noqa: D102
-        return simplejson.dumps(
-            obj,
-            sort_keys=True,
-            separators=(",", ":"),
-            default=_json_default,
-            use_decimal=True,
-        )
+    @override
+    def dumps(self, obj: object, **_kwargs: object) -> str:
+        return _encoder.encode(obj).decode("utf-8")
 
-    def loads(self, s: str | bytes, **_kwargs: Any) -> Any:  # noqa: D102
-        return json.loads(s)
+    @override
+    def loads(self, s: str | bytes, **_kwargs: object) -> object:
+        return _decoder.decode(s)
 
 
-@dataclass(frozen=True)
-class DateAndBalance:
+class DateAndBalance(Struct, frozen=True):
     """Balance at a date."""
 
     date: date
     balance: SimpleCounterInventory
 
 
-@dataclass(frozen=True)
-class DateAndBalanceWithBudget:
+class DateAndBalanceWithBudget(Struct, frozen=True):
     """Balance at a date with a budget."""
 
     date: date
@@ -150,6 +135,7 @@ class ChartModule(FavaModule):
         """
         conv = conversion_from_str(conversion)
         prices = self.ledger.prices
+        is_child_account = account_tester(accounts, with_children=True)
 
         # limit the bar charts to 100 intervals
         intervals = filtered.interval_ranges(interval)[-100:]
@@ -164,7 +150,7 @@ class ChartModule(FavaModule):
             )
             for entry in entries:
                 for posting in getattr(entry, "postings", []):
-                    if posting.account.startswith(accounts):
+                    if is_child_account(posting.account):
                         account_inventories[posting.account].add_position(
                             posting,
                         )
@@ -242,20 +228,10 @@ class ChartModule(FavaModule):
             if last_date is not None:
                 yield (last_date, running_balance)
 
-        # When the balance for a commodity just went to zero, it will be
-        # missing from the 'balance' so keep track of currencies that last had
-        # a balance.
-        last_currencies = None
         prices = self.ledger.prices
 
         for d, running_bal in _balances():
-            balance = conv.apply(running_bal, prices, d)
-            currencies = set(balance.keys())
-            if last_currencies:
-                for currency in last_currencies - currencies:
-                    balance[currency] = ZERO
-            last_currencies = currencies
-            yield DateAndBalance(d, balance)
+            yield DateAndBalance(d, conv.apply(running_bal, prices, d))
 
     @listify
     def net_worth(
@@ -286,9 +262,12 @@ class ChartModule(FavaModule):
             )
         )
 
-        types = (
-            self.ledger.options["name_assets"],
-            self.ledger.options["name_liabilities"],
+        is_assets_or_liabilities = account_tester(
+            (
+                self.ledger.options["name_assets"],
+                self.ledger.options["name_liabilities"],
+            ),
+            with_children=True,
         )
 
         txn = next(transactions, None)
@@ -298,7 +277,7 @@ class ChartModule(FavaModule):
         for date_range in filtered.interval_ranges(interval):
             while txn and txn.date < date_range.end:
                 for posting in txn.postings:
-                    if posting.account.startswith(types):
+                    if is_assets_or_liabilities(posting.account):
                         inventory.add_position(posting)
                 txn = next(transactions, None)
             yield DateAndBalance(

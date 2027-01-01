@@ -18,7 +18,7 @@ from rustfava.core.tree import Tree
 from rustfava.util.date import local_today
 
 if TYPE_CHECKING:  # pragma: no cover
-    import datetime
+    import datetime as dt
     from collections.abc import Sequence
     from typing import Literal
 
@@ -77,23 +77,23 @@ def balance_string(tree_node: TreeNode) -> str:
     return res
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class LastEntry:
     """Date and hash of the last entry for an account."""
 
     #: The entry date.
-    date: datetime.date
+    date: dt.date
 
     #: The entry hash.
     entry_hash: str
 
 
-@dataclass
+@dataclass(slots=True)
 class AccountData:
     """Holds information about an account."""
 
     #: The date on which this account is closed (or datetime.date.max).
-    close_date: datetime.date | None = None
+    close_date: dt.date | None = None
 
     #: The metadata of the Open entry of this account.
     meta: Meta = field(default_factory=dict)
@@ -107,6 +107,10 @@ class AccountData:
 
     #: The last entry of the account (unless it is a close Entry)
     last_entry: LastEntry | None = None
+
+    #: The currencies that this account is restricted to (if any), as
+    #: declared on its Open directive.
+    currencies: Sequence[str] | None = None
 
 
 class AccountDict(FavaModule, dict[str, AccountData]):
@@ -135,6 +139,7 @@ class AccountDict(FavaModule, dict[str, AccountData]):
             meta = open_entry.meta
             account_data = self.setdefault(open_entry.account)
             account_data.meta = meta
+            account_data.currencies = open_entry.currencies
 
             txn_postings = entries_by_account[open_entry.account]
             last = get_last_entry(txn_postings)

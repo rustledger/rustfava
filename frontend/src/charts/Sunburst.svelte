@@ -5,14 +5,16 @@
   import { arc } from "d3-shape";
   import { untrack } from "svelte";
 
-  import { formatPercentage } from "../format.ts";
-  import { urlForAccount } from "../helpers.ts";
+  import { url_for_account } from "../helpers.ts";
   import { ctx } from "../stores/format.ts";
-  import { sunburstScale } from "./helpers.ts";
-  import type {
-    AccountHierarchyDatum,
-    AccountHierarchyNode,
+  import { get_chart_tooltip } from "./context.ts";
+  import { sunburst_scale } from "./helpers.ts";
+  import {
+    type AccountHierarchyDatum,
+    type AccountHierarchyNode,
+    balance_with_percentage,
   } from "./hierarchy.ts";
+  import { domHelpers } from "./tooltip.ts";
 
   interface Props {
     data: AccountHierarchyNode;
@@ -23,6 +25,8 @@
 
   let { data, currency, width, height }: Props = $props();
 
+  const tooltip = get_chart_tooltip();
+
   let radius = $derived(Math.min(width, height) / 2);
 
   let root = $derived(partition<AccountHierarchyDatum>()(data));
@@ -30,23 +34,16 @@
     root.descendants().filter((d) => !d.data.dummy && d.depth > 0),
   );
 
-  let current: AccountHierarchyNode | null = $state(null);
+  let current = $state<AccountHierarchyNode>();
 
   $effect.pre(() => {
-    // if-expression to run on each change of chart
-    void data;
+    // Reset current on each change of chart.
+    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
+    data;
     untrack(() => {
-      current = null;
+      current = undefined;
     });
   });
-
-  function balanceText(d: AccountHierarchyNode): string {
-    const val = d.value ?? 0;
-    const total = root.value ?? 0;
-    return total
-      ? `${$ctx.amount(val, currency)} (${formatPercentage(val / total)})`
-      : $ctx.amount(val, currency);
-  }
 
   const x = scaleLinear([0, 2 * Math.PI]);
   let y = $derived(scaleSqrt([0, radius]));
@@ -64,7 +61,7 @@
   {height}
   transform={`translate(${(width / 2).toString()},${(height / 2).toString()})`}
   onmouseleave={() => {
-    current = null;
+    current = undefined;
   }}
   role="img"
 >
@@ -73,20 +70,29 @@
     {(current ?? root).data.account}
   </text>
   <text class="balance" dy="1.2em" text-anchor="middle">
-    {balanceText(current ?? root)}
+    {balance_with_percentage($ctx, current ?? root, currency)}
   </text>
   {#each nodes as d (d.data.account)}
-    <a href={$urlForAccount(d.data.account)} aria-label={d.data.account}>
+    <a
+      href={$url_for_account(d.data.account)}
+      aria-label={d.data.account}
+      onmouseover={() => {
+        current = d;
+      }}
+      onfocus={() => {
+        current = d;
+      }}
+    >
       <path
-        onmouseover={() => {
-          current = d;
+        {@attach tooltip.on_tap(() => [
+          balance_with_percentage($ctx, d, currency),
+          domHelpers.em(d.data.account),
+        ])}
+        class={{
+          half: current && !current.data.account.startsWith(d.data.account),
         }}
-        onfocus={() => {
-          current = d;
-        }}
-        class:half={current && !current.data.account.startsWith(d.data.account)}
         fill-rule="evenodd"
-        fill={$sunburstScale(d.data.account)}
+        fill={$sunburst_scale(d.data.account)}
         d={arcShape(d)}
         role="img"
       />

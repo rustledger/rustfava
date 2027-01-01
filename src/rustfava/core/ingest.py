@@ -2,21 +2,25 @@
 
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 import os
+import runpy
+import sys
 import traceback
+from collections.abc import Callable  # noqa: TC003 - needed for msgspec
 from dataclasses import dataclass
 from functools import wraps
-from inspect import get_annotations
-from inspect import signature
 from os import altsep
 from os import sep
 from pathlib import Path
-from runpy import run_path
+from typing import Annotated
+from typing import Any
 from typing import TYPE_CHECKING
 
+import msgspec
+
 try:
-    from beangulp import Importer
+    from beangulp.importer import Importer
 
     _HAVE_BEANGULP = True
 except (
@@ -29,49 +33,32 @@ except (
 
         beangulp pulls in beancount transitively (#146), so it is an optional
         extra (``pip install 'rustfava[ingest]'``). Nothing is an instance of
-        this placeholder, so beangulp-style importers are simply never matched;
-        rustfava's own ``BeanImporterProtocol`` importers are unaffected. The
+        this placeholder, so no importer in an import config validates. The
         import entry points raise a clear error when beangulp is missing.
         """
 
 
-try:  # pragma: no cover
-    from beancount.ingest import cache  # type: ignore[import-not-found]
-    from beancount.ingest import extract
-
-    DEFAULT_HOOKS = [extract.find_duplicate_entries]
-except ImportError:
-    try:
-        from beangulp import cache
-    except ImportError:  # pragma: no cover - neither beancount nor beangulp
-        cache = None
-
-    DEFAULT_HOOKS = []
-
-from rustfava.beans.ingest import BeanImporterProtocol
-from rustfava.core.file import _incomplete_sortkey
+from rustfava.beans.abc import Directive
 from rustfava.core.module_base import FavaModule
 from rustfava.helpers import BeancountError
 from rustfava.helpers import RustfavaAPIError
+from rustfava.util import listify
 from rustfava.util.date import local_today
 
+HookOutput = Annotated[
+    list[tuple[str, list[Directive], str, Importer]],
+    msgspec.Meta(min_length=1),
+]
+
 if TYPE_CHECKING:  # pragma: no cover
-    from collections.abc import Callable
     from collections.abc import Iterable
     from collections.abc import Mapping
     from collections.abc import Sequence
-    from typing import Any
     from typing import ParamSpec
     from typing import TypeVar
 
-    from rustfava.beans.abc import Directive
-    from rustfava.beans.ingest import FileMemo
     from rustfava.core import RustfavaLedger
 
-    HookOutput = (
-        list[tuple[str, list[Directive], str, BeanImporterProtocol | Importer]]
-        | list[tuple[str, list[Directive]]]
-    )
     Hooks = Sequence[Callable[[HookOutput, Sequence[Directive]], HookOutput]]
 
     P = ParamSpec("P")
@@ -104,7 +91,7 @@ class ImporterMethodCallError(RustfavaAPIError):
 class ImporterInvalidTypeError(RustfavaAPIError):
     """One of the importer methods returned an unexpected type."""
 
-    def __init__(self, attr: str, expected: type[Any], actual: Any) -> None:
+    def __init__(self, attr: str, expected: type[Any], actual: object) -> None:
         super().__init__(
             f"Got unexpected type from importer as {attr}:"
             f" expected {expected!s}, got {type(actual)!s}:"
@@ -115,22 +102,47 @@ class ImporterExtractError(ImporterMethodCallError):
     """Error calling extract for importer."""
 
 
+class ImporterHookError(RustfavaAPIError):
+    """Error calling one of the import hooks."""
+
+    def __init__(self, hook_fn: Callable[..., Any]) -> None:
+        name = getattr(hook_fn, "__qualname__", repr(hook_fn))
+        super().__init__(
+            f"Error calling import hook '{name}':\n\n{traceback.format_exc()}"
+        )
+
+
 class MissingImporterConfigError(RustfavaAPIError):
     """Missing import-config option."""
-
-    def __init__(self) -> None:
-        super().__init__("Missing import-config option")
 
 
 class MissingImporterDirsError(RustfavaAPIError):
     """You need to set at least one imports-dir."""
 
-    def __init__(self) -> None:
-        super().__init__("You need to set at least one imports-dir.")
-
 
 class ImportConfigLoadError(RustfavaAPIError):
     """Error on loading the import config."""
+
+
+class ImportConfigRunpyError(ImportConfigLoadError):
+    """Error running the import config."""
+
+    def __init__(self) -> None:
+        super().__init__("".join(traceback.format_exception(*sys.exc_info())))
+
+
+class ImportConfigInvalidError(ImportConfigLoadError):
+    """CONFIG or HOOKS are missing or invalid."""
+
+    def __init__(self, error: msgspec.ValidationError) -> None:
+        super().__init__(f"Invalid import config: {error}")
+
+
+class ImportConfigDuplicateImporterError(ImportConfigLoadError):
+    """Duplicate importer (by name)."""
+
+    def __init__(self, importer: WrappedImporter) -> None:
+        super().__init__(f"Duplicate importer name found: {importer.name}")
 
 
 IGNORE_DIRS = {
@@ -164,42 +176,17 @@ def walk_dir(directory: Path) -> Iterable[Path]:
             yield root_path / filename
 
 
-# Keep our own cache to also keep track of file mtimes
-_CACHE: dict[Path, tuple[int, FileMemo]] = {}
-
-
-def get_cached_file(path: Path) -> FileMemo:
-    """Get a cached FileMemo.
-
-    This checks the file's mtime before getting it from the Cache.
-    In addition to using the beangulp cache.
-    """
-    if cache is None:
-        raise IngestUnavailableError
-    mtime = path.stat().st_mtime_ns
-    filename = str(path)
-    cached = _CACHE.get(path)
-    if cached:
-        mtime_cached, memo_cached = cached
-        if mtime <= mtime_cached:  # pragma: no cover
-            return memo_cached
-    memo: FileMemo = cache._FileMemo(filename)  # noqa: SLF001
-    cache._CACHE[filename] = memo  # noqa: SLF001
-    _CACHE[path] = (mtime, memo)
-    return memo
-
-
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class FileImportInfo:
     """Info about one file/importer combination."""
 
     importer_name: str
     account: str
-    date: datetime.date
+    date: dt.date
     name: str
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class FileImporters:
     """Importers for a file."""
 
@@ -215,9 +202,9 @@ def _catch_any(func: Callable[P, T]) -> Callable[P, T]:
     def wrapper(*args: P.args, **kwds: P.kwargs) -> T:
         try:
             return func(*args, **kwds)
+        except ImporterInvalidTypeError:
+            raise
         except Exception as err:
-            if isinstance(err, ImporterInvalidTypeError):
-                raise
             raise ImporterMethodCallError from err
 
     return wrapper
@@ -230,86 +217,47 @@ def _assert_type(attr: str, value: T, type_: type[T]) -> T:
     return value
 
 
+@dataclass(frozen=True, slots=True)
 class WrappedImporter:
     """A wrapper to safely call importer methods."""
 
-    importer: BeanImporterProtocol | Importer
-
-    def __init__(self, importer: BeanImporterProtocol | Importer) -> None:
-        self.importer = importer
+    importer: Importer
 
     @property
     @_catch_any
     def name(self) -> str:
         """Get the name of the importer."""
         importer = self.importer
-        name = (
-            importer.name
-            if isinstance(importer, Importer)
-            else importer.name()
-        )
+        name = importer.name
         return _assert_type("name", name, str)
 
     @_catch_any
     def identify(self: WrappedImporter, path: Path) -> bool:
         """Whether the importer is matching the file."""
         importer = self.importer
-        matches = (
-            importer.identify(str(path))
-            if isinstance(importer, Importer)
-            else importer.identify(get_cached_file(path))
-        )
+        matches = importer.identify(str(path))
         return _assert_type("identify", matches, bool)
 
     @_catch_any
     def file_import_info(self, path: Path) -> FileImportInfo:
         """Generate info about a file with an importer."""
         importer = self.importer
-        if isinstance(importer, Importer):
-            str_path = str(path)
-            account = importer.account(str_path)
-            date = importer.date(str_path)
-            filename = importer.filename(str_path)
-        else:
-            file = get_cached_file(path)
-            account = importer.file_account(file)
-            date = importer.file_date(file)
-            filename = importer.file_name(file)
+        str_path = str(path)
+        account = importer.account(str_path)
+        date = importer.date(str_path)
+        filename = importer.filename(str_path)
 
         return FileImportInfo(
             self.name,
             _assert_type("account", account or "", str),
-            _assert_type("date", date or local_today(), datetime.date),
+            _assert_type("date", date or local_today(), dt.date),
             _assert_type("filename", filename or path.name, str),
         )
 
 
 # Copied here from beangulp to minimise the imports.
+# Skip files over 8MB
 _FILE_TOO_LARGE_THRESHOLD = 8 * 1024 * 1024
-
-
-def find_imports(
-    config: Sequence[WrappedImporter], directory: Path
-) -> Iterable[FileImporters]:
-    """Pair files and matching importers.
-
-    Yields:
-        For each file in directory, a pair of its filename and the matching
-        importers.
-    """
-    for path in walk_dir(directory):
-        stat = path.stat()
-        if stat.st_size > _FILE_TOO_LARGE_THRESHOLD:  # pragma: no cover
-            continue
-
-        importers = [
-            importer.file_import_info(path)
-            for importer in config
-            if importer.identify(path)
-        ]
-        yield FileImporters(
-            name=str(path), basename=path.name, importers=importers
-        )
 
 
 def extract_from_file(
@@ -329,28 +277,26 @@ def extract_from_file(
     """
     filename = str(path)
     importer = wrapped_importer.importer
-    if isinstance(importer, Importer):
-        entries = importer.extract(filename, existing=existing_entries)
-    else:
-        file = get_cached_file(path)
-        entries = (
-            importer.extract(file, existing_entries=existing_entries)
-            if "existing_entries" in signature(importer.extract).parameters
-            else importer.extract(file)
-        ) or []
-
-    if hasattr(importer, "sort"):
-        importer.sort(entries)
-    else:
-        entries.sort(key=_incomplete_sortkey)
-    if isinstance(importer, Importer):
-        importer.deduplicate(entries, existing=existing_entries)
-    return entries
+    entries = importer.extract(filename, existing=existing_entries)  # type: ignore[arg-type]
+    importer.sort(entries)
+    importer.deduplicate(entries, existing=existing_entries)  # type: ignore[arg-type]
+    return entries  # type: ignore[return-value]
 
 
-def load_import_config(
-    module_path: Path,
-) -> tuple[Mapping[str, WrappedImporter], Hooks]:
+@dataclass(frozen=True, slots=True)
+class LoadedImportConfig:
+    """The import configuration that was successfully loaded."""
+
+    importers: Mapping[str, WrappedImporter]
+    hooks: Hooks
+
+
+class _ImportConfigModule(msgspec.Struct, frozen=True):
+    CONFIG: list[Importer]
+    HOOKS: list[Callable[..., Any]] = []
+
+
+def load_import_config(module_path: Path) -> LoadedImportConfig:
     """Load the given import config and extract importers and hooks.
 
     Args:
@@ -365,44 +311,22 @@ def load_import_config(
     if not _HAVE_BEANGULP:
         raise IngestUnavailableError
     try:
-        mod = run_path(str(module_path))
-    except Exception as error:  # pragma: no cover
-        message = traceback.format_exc()
-        raise ImportConfigLoadError(message) from error
+        mod = runpy.run_path(str(module_path))
+    except Exception as error:
+        raise ImportConfigRunpyError from error
 
-    if "CONFIG" not in mod:
-        msg = "CONFIG is missing"
-        raise ImportConfigLoadError(msg)
-    if not isinstance(mod["CONFIG"], list):  # pragma: no cover
-        msg = "CONFIG is not a list"
-        raise ImportConfigLoadError(msg)
+    try:
+        module = msgspec.convert(mod, _ImportConfigModule)
+    except msgspec.ValidationError as error:
+        raise ImportConfigInvalidError(error) from error
 
-    config = mod["CONFIG"]
-    hooks = DEFAULT_HOOKS
-    if "HOOKS" in mod:  # pragma: no cover
-        hooks = mod["HOOKS"]
-        if not isinstance(hooks, list) or not all(
-            callable(fn) for fn in hooks
-        ):
-            msg = "HOOKS is not a list of callables"
-            raise ImportConfigLoadError(msg)
     importers = {}
-    for importer in config:
-        if not isinstance(
-            importer, (BeanImporterProtocol, Importer)
-        ):  # pragma: no cover
-            name = importer.__class__.__name__
-            msg = (
-                f"Importer class '{name}' in '{module_path}' does "
-                "not satisfy importer protocol"
-            )
-            raise ImportConfigLoadError(msg)
+    for importer in module.CONFIG:
         wrapped_importer = WrappedImporter(importer)
         if wrapped_importer.name in importers:
-            msg = f"Duplicate importer name found: {wrapped_importer.name}"
-            raise ImportConfigLoadError(msg)
+            raise ImportConfigDuplicateImporterError(wrapped_importer)
         importers[wrapped_importer.name] = wrapped_importer
-    return importers, hooks
+    return LoadedImportConfig(importers, module.HOOKS)
 
 
 class IngestModule(FavaModule):
@@ -410,66 +334,78 @@ class IngestModule(FavaModule):
 
     def __init__(self, ledger: RustfavaLedger) -> None:
         super().__init__(ledger)
-        self.importers: Mapping[str, WrappedImporter] = {}
-        self.hooks: Hooks = []
+        self.loaded_config: LoadedImportConfig | None = None
         self.mtime: int | None = None
-        self.errors: list[IngestError] = []
+        self.errors: tuple[IngestError, ...] = ()
 
     @property
     def module_path(self) -> Path | None:
         """The path to the importer configuration."""
         config_path = self.ledger.fava_options.import_config
-        if not config_path:
-            return None
-        return self.ledger.join_path(config_path)
+        return self.ledger.join_path(config_path) if config_path else None
 
-    def _error(self, msg: str) -> None:
-        self.errors.append(
-            IngestError(
-                {"filename": str(self.module_path), "lineno": 0},
-                msg,
-                None,
-            ),
+    def _error(self, msg: str) -> tuple[IngestError]:
+        return (
+            IngestError({"filename": str(self.module_path), "lineno": 0}, msg),
         )
 
     def load_file(self) -> None:  # noqa: D102
-        self.errors = []
+        self.errors = ()
         module_path = self.module_path
         if module_path is None:
+            self.loaded_config = None
             return
 
         if not module_path.exists():
-            self._error("Import config does not exist")
+            self.loaded_config = None
+            self.errors = self._error("Import config does not exist")
             return
 
         new_mtime = module_path.stat().st_mtime_ns
-        if new_mtime == self.mtime:
+        if self.loaded_config and new_mtime == self.mtime:
             return
 
         try:
-            self.importers, self.hooks = load_import_config(module_path)
+            self.loaded_config = load_import_config(module_path)
             self.mtime = new_mtime
-        except RustfavaAPIError as error:  # pragma: no cover
-            msg = f"Error in import config '{module_path}': {error!s}"
-            self._error(msg)
+        except ImportConfigLoadError as error:
+            self.errors = self._error(
+                f"Error in import config '{module_path}': {error!s}"
+            )
 
-    def import_data(self) -> list[FileImporters]:
+    @listify
+    def import_data(self) -> Iterable[FileImporters]:
         """Identify files and importers that can be imported.
 
         Returns:
             A list of :class:`.FileImportInfo`.
         """
-        if not self.importers:
-            return []
+        if not self.loaded_config:
+            return
 
-        importers = list(self.importers.values())
+        importers = list(self.loaded_config.importers.values())
+        seen = set()
 
-        ret: list[FileImporters] = []
         for directory in self.ledger.fava_options.import_dirs:
-            full_path = self.ledger.join_path(directory)
-            ret.extend(find_imports(importers, full_path))
+            for path in walk_dir(self.ledger.join_path(directory)):
+                if path in seen:
+                    continue
+                seen.add(path)
 
-        return ret
+                if (
+                    path.stat().st_size > _FILE_TOO_LARGE_THRESHOLD
+                ):  # pragma: no cover
+                    continue
+
+                yield FileImporters(
+                    name=str(path),
+                    basename=path.name,
+                    importers=[
+                        importer.file_import_info(path)
+                        for importer in importers
+                        if importer.identify(path)
+                    ],
+                )
 
     def extract(self, filename: str, importer_name: str) -> list[Directive]:
         """Extract entries from filename with the specified importer.
@@ -481,15 +417,12 @@ class IngestModule(FavaModule):
         Returns:
             A list of new imported entries.
         """
-        if not self.module_path:
+        if not self.loaded_config:
             raise MissingImporterConfigError
-
-        # reload (if changed)
-        self.load_file()
 
         try:
             path = Path(filename)
-            importer = self.importers[importer_name]
+            importer = self.loaded_config.importers[importer_name]
             new_entries = extract_from_file(
                 importer,
                 path,
@@ -498,29 +431,24 @@ class IngestModule(FavaModule):
         except Exception as exc:
             raise ImporterExtractError from exc
 
-        for hook_fn in self.hooks:
-            annotations = get_annotations(hook_fn)
-            if any("Importer" in a for a in annotations.values()):
-                importer_info = importer.file_import_info(path)
-                new_entries_list: HookOutput = [
-                    (
-                        filename,
-                        new_entries,
-                        importer_info.account,
-                        importer.importer,
-                    )
-                ]
-            else:
-                new_entries_list = [(filename, new_entries)]
+        hooks = self.loaded_config.hooks
+        if not hooks:
+            return new_entries
 
-            new_entries_list = hook_fn(
-                new_entries_list,
-                self.ledger.all_entries,
-            )
+        importer_info = importer.file_import_info(path)
+        new_entries_list = [
+            (filename, new_entries, importer_info.account, importer.importer)
+        ]
+        for hook_fn in hooks:
+            try:
+                new_entries_list = msgspec.convert(
+                    hook_fn(new_entries_list, self.ledger.all_entries),
+                    HookOutput,
+                )
+            except Exception as exc:
+                raise ImporterHookError(hook_fn) from exc
 
-            new_entries = new_entries_list[0][1]
-
-        return new_entries
+        return new_entries_list[0][1]
 
 
 def filepath_in_primary_imports_folder(

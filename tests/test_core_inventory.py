@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import datetime as dt
 from decimal import Decimal
 
 import pytest
 
 from rustfava.beans import create
+from rustfava.core.inventory import _Amount
+from rustfava.core.inventory import _Cost
+from rustfava.core.inventory import _Position
 from rustfava.core.inventory import CounterInventory
 from rustfava.core.inventory import SimpleCounterInventory
 
@@ -60,3 +64,15 @@ def test_add_inventory() -> None:
     inv = CounterInventory()
     inv.add_inventory(inv2)
     assert len(inv) == 1
+
+
+def test_position_struct() -> None:
+    """Positions are copied into structs for serialisation."""
+    assert _Position.from_position(None) is None
+
+    cost = create.cost(Decimal(10), "USD", dt.date(2022, 1, 1))
+    pos = create.position(create.amount("1 COM"), cost)
+    assert _Position.from_position(pos) == _Position(
+        _Amount(Decimal(1), "COM"),
+        _Cost(Decimal(10), "USD", dt.date(2022, 1, 1), None),
+    )

@@ -5,12 +5,11 @@ from __future__ import annotations
 from bisect import bisect_left
 from dataclasses import replace as dataclass_replace
 from operator import attrgetter
-from typing import Any
 from typing import TYPE_CHECKING
 from typing import TypeVar
 
 if TYPE_CHECKING:  # pragma: no cover
-    import datetime
+    import datetime as dt
     from collections.abc import Sequence
 
     from rustfava.beans.abc import Directive
@@ -19,7 +18,7 @@ if TYPE_CHECKING:  # pragma: no cover
     T = TypeVar("T", bound=Directive | Posting)
 
 
-def replace(entry: T, **kwargs: Any) -> T:
+def replace(entry: T, **kwargs: object) -> T:
     """Create a copy of the given directive, replacing some arguments."""
     # Beancount namedtuple
     if hasattr(entry, "_replace"):
@@ -35,7 +34,7 @@ _get_date = attrgetter("date")
 
 
 def slice_entry_dates(
-    entries: Sequence[T], begin: datetime.date, end: datetime.date
+    entries: Sequence[T], begin: dt.date, end: dt.date
 ) -> Sequence[T]:
     """Get slice of entries in a date window.
 

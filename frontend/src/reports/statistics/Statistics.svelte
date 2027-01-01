@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { urlFor } from "../../helpers.ts";
+  import { copy_to_clipboard } from "../../clipboard.ts";
+  import { url_for } from "../../helpers.ts";
   import { _ } from "../../i18n.ts";
   import QueryTable from "../query/QueryTable.svelte";
   import EntriesByType from "./EntriesByType.svelte";
@@ -20,7 +21,7 @@
 <div class="left">
   <h3>
     {_("Postings per Account")}
-    (<a href={$urlFor("query", { query_string: postings_per_account_query })}>
+    (<a href={$url_for("query/", { query_string: postings_per_account_query })}>
       {_("Query")}
     </a>)
   </h3>
@@ -30,15 +31,19 @@
 <div class="left">
   <h3>
     {_("Update Activity")}
-    <copyable-text
-      class="button right"
+    <button
+      type="button"
+      class="right"
+      disabled={!all_balance_directives}
       title={_(
         "Click to copy balance directives for accounts (except green ones) to the clipboard.",
       )}
-      data-clipboard-text={all_balance_directives}
+      onclick={() => {
+        copy_to_clipboard(all_balance_directives);
+      }}
     >
       {_("Copy balance directives")}
-    </copyable-text>
+    </button>
   </h3>
   <UpdateActivity {balances} />
 </div>
