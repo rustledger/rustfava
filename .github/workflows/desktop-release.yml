@@ -506,6 +506,38 @@ jobs:
             exit 1
           fi
 
+      - name: Smoke test the bundled sidecar (macOS)
+        if: runner.os == 'macOS'
+        # Tauri re-signs the sidecar with Hardened Runtime while bundling, so
+        # the smoke test in build-sidecar does not cover the binary users get,
+        # and the app launch above does not spawn it. v1.32.0 shipped a server
+        # that could not load its own Python (#317). The engine-backed request
+        # matters: wasmtime needs an entitlement of its own.
+        run: |
+          APP_PATH="$(pwd)/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/rustfava.app"
+          SIDECAR="$APP_PATH/Contents/MacOS/rustfava-server"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          codesign -d --entitlements - "$SIDECAR"
+
+          printf '2020-01-01 open Assets:Cash\n2020-01-01 open Equity:Open\n2020-01-02 * "smoke"\n  Assets:Cash  1.00 USD\n  Equity:Open  -1.00 USD\n' > smoke.beancount
+          "$SIDECAR" --port 45987 smoke.beancount &
+          PID=$!
+          REDIR=""
+          for _ in $(seq 1 60); do
+            if REDIR=$(curl -fsS -o /dev/null -w '%{redirect_url}' "http://127.0.0.1:45987/"); then break; fi
+            if ! kill -0 "$PID" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          API=$(printf '%s' "$REDIR" | sed -E 's#[^/]+/?$#api/options#')
+          ENGINE=""
+          if [ -n "$API" ] && curl -fsS -o /dev/null "$API"; then ENGINE=1; fi
+          kill "$PID" 2>/dev/null || true
+          if [ "$ENGINE" != "1" ]; then
+            echo "::error::bundled sidecar failed to start or serve (the #317 failure class)"
+            exit 1
+          fi
+          echo "bundled sidecar smoke OK"
+
       - name: Create tarball (Linux)
         if: runner.os == 'Linux'
         run: |
