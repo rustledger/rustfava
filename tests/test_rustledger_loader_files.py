@@ -284,10 +284,14 @@ def test_document_errors_without_a_document_to_check(tmp_path: Path) -> None:
         }
 
     other = {"code": "E2001", "filename": main, "line": 1}
-    entries = [document(1, "here.pdf"), document(2, "gone.pdf")]
+    entries = [
+        document(1, "here.pdf"),
+        document(2, "gone.pdf"),
+        document(4, str(tmp_path / "here.pdf")),
+    ]
     # A relative path is relative to the file the directive is in; an error
     # that is not at a `document` directive is none of this function's.
     assert _without_found_documents(
-        [other, missing(1), missing(2), missing(3)], entries
+        [other, missing(1), missing(2), missing(3), missing(4)], entries
     ) == [other, missing(2), missing(3)]
     assert _without_found_documents([other], entries) == [other]
