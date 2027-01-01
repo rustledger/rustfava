@@ -8,6 +8,7 @@ a plugin's own logic.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 from typing import TYPE_CHECKING
 
@@ -24,8 +25,6 @@ from rustfava.rustledger.wasm_plugins import is_wasm_plugin
 from rustfava.rustledger.wasm_plugins import run_wasm_plugins
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from rustfava.helpers import BeancountError
 
 RETURN_OUTPUT = (
@@ -36,7 +35,7 @@ RETURN_OUTPUT = (
 def _plugin(
     output: bytes = b"",
     *,
-    abi: int | None = wasm_plugins.PLUGIN_ABI_VERSION,
+    abi: int | None = max(wasm_plugins.PLUGIN_ABI_VERSIONS),
     process: str | None = None,
     imports: str = "",
     export_process: bool = True,
@@ -145,6 +144,13 @@ def test_reports_what_the_plugin_reports(tmp_path: Path) -> None:
     assert _run(tmp_path, rebuilt) == [("rebuilt", main, 0)]
 
 
+@pytest.mark.parametrize("abi", sorted(wasm_plugins.PLUGIN_ABI_VERSIONS))
+def test_plugins_of_every_known_abi_version_run(
+    tmp_path: Path, abi: int
+) -> None:
+    assert _run(tmp_path, _plugin(_output(2, []), abi=abi)) == []
+
+
 def test_changes_to_directives_are_refused(tmp_path: Path) -> None:
     for ops in (
         [{"Keep": 0}, {"Delete": 1}],
@@ -159,7 +165,7 @@ def test_changes_to_directives_are_refused(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("wasm", "expected"),
     [
-        (_plugin(abi=3), "it declares ABI v3, rustfava needs v4"),
+        (_plugin(abi=2), "it declares ABI v2, rustfava needs v3 or v4"),
         (_plugin(abi=None), "it declares no ABI version"),
         (_plugin(export_process=False), "it does not export `memory`"),
         (
@@ -329,7 +335,8 @@ def test_encode_input_of_a_loaded_ledger(ledger: Path) -> None:
     ]
 
     flagged, per_unit, total, priced, padding = by_type["transaction"]
-    assert (flagged["filename"], flagged["lineno"]) == (str(ledger), 15)
+    assert Path(flagged["filename"]).samefile(ledger)
+    assert flagged["lineno"] == 15
     assert flagged["flag"] == "!"
     assert (flagged["payee"], flagged["narration"]) == ("Payee", "narration")
     assert (flagged["tags"], flagged["links"]) == (["tag"], ["link"])

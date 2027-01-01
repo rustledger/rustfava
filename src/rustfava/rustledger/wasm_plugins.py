@@ -58,11 +58,13 @@ if TYPE_CHECKING:  # pragma: no cover
 
     from rustfava.helpers import BeancountError
 
-#: ABI version of ``rustledger-plugin-types`` that this host speaks. It has to
-#: be the one of the pinned rustledger release (``ABI_VERSION`` in that crate):
-#: a plugin built for another version is refused rather than fed data it would
-#: misread.
-PLUGIN_ABI_VERSION = 4
+#: The ABI versions of ``rustledger-plugin-types`` (``ABI_VERSION`` in that
+#: crate) whose directive plugins this host can run: 3 is rustledger 0.25's,
+#: and 4 changed only what importers exchange. A plugin built for any other
+#: version is refused rather than fed data it would misread, so a new version
+#: goes in here once its ``PluginInput`` and ``PluginOutput`` are known to be
+#: the ones written below.
+PLUGIN_ABI_VERSIONS = frozenset({3, 4})
 
 _ABI_VERSION_EXPORT = "__rustledger_abi_version"
 
@@ -368,12 +370,13 @@ def _run(path: Path, payload: bytes) -> bytes:
         raise WasmPluginError(msg)
     abi_version = exports.get(_ABI_VERSION_EXPORT)
     found = abi_version(store) if isinstance(abi_version, Func) else None
-    if found != PLUGIN_ABI_VERSION:
+    if found not in PLUGIN_ABI_VERSIONS:
         declares = "no ABI version" if found is None else f"ABI v{found}"
+        known = " or ".join(f"v{v}" for v in sorted(PLUGIN_ABI_VERSIONS))
         msg = (
-            f"it declares {declares}, rustfava needs v{PLUGIN_ABI_VERSION}: "
-            "rebuild it against the rustledger-plugin-types of rustfava's "
-            "rustledger version"
+            f"it declares {declares}, rustfava needs {known}: rebuild it "
+            "against the rustledger-plugin-types of rustfava's rustledger "
+            "version"
         )
         raise WasmPluginError(msg)
 
