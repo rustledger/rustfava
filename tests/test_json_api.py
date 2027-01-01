@@ -320,6 +320,7 @@ def test_api_errors(test_client: FlaskClient, snapshot: SnapshotFunc) -> None:
     response = test_client.get("/long-example/api/errors")
     # The ledger has two commodities whose `precision` is not a number.
     data = assert_api_success(response)
+    assert isinstance(data, list)
     assert [err["source"]["lineno"] for err in data] == [23, 32]
     assert all("invalid `precision` metadata" in e["message"] for e in data)
     response = test_client.get("/errors/api/errors")

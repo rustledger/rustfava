@@ -4,8 +4,6 @@ option "operating_currency" "EUR"
 2026-01-01 custom "fava-option" "import-config" "import_config.py"
 2026-01-01 custom "fava-option" "import-dirs" "downloads"
 
-plugin "personal_ledger"
-
 2026-01-01 open Assets:Checking EUR
 2026-01-01 open Expenses:Groceries EUR
 2026-01-01 open Income:Salary EUR

@@ -74,9 +74,7 @@ test("validate journal", async () => {
   const res = array(entry_validator)(data);
   ok(res.is_ok);
   const entries = res.unwrap();
-  // Upstream Fava's snapshot has 26; rustfava's had one fewer before the
-  // sync as well (24 against 25).
-  equal(entries.length, 25);
+  equal(entries.length, 26);
 });
 
 test("validate serialised entry types", async () => {

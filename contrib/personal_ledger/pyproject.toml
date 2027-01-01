@@ -1,13 +1,12 @@
 [project]
 name = "personal-ledger"
 version = "0.1.0"
-description = "Personal rustfava setup with custom Beancount plugins and importers"
+description = "Personal rustfava setup with custom importers"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    # `ingest` brings beangulp for the importers, `beancount-compat` the
-    # Beancount types that Python plugins are written against.
-    "rustfava[ingest,beancount-compat]",
+    # `ingest` brings beangulp, which the importers are written against.
+    "rustfava[ingest]",
 ]
 
 [build-system]
