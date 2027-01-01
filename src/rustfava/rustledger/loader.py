@@ -121,8 +121,9 @@ def _errors_from_json(
             err_filename = source.get("filename", filename)
             err_lineno = source.get("lineno") or 0
         else:
-            err_filename = err.get("filename", filename)
-            # `line` is `option<u32>` on the component: present-but-None.
+            # `filename` and `line` are options on the component:
+            # present-but-None.
+            err_filename = err.get("filename") or filename
             err_lineno = err.get("line") or 0
 
         result.append(
@@ -323,7 +324,17 @@ def load_uncached(
     options = options_from_json(options_json)
 
     # Set include list and filename in options
-    options["include"] = result.get("loaded_files", [str(main_path)])
+    # The engine lists the main file too, by its resolved path; keep the name
+    # it was opened by, which a symlink makes a different one.
+    resolved_main = str(main_path.resolve())
+    options["include"] = [
+        str(main_path),
+        *(
+            include["path"]
+            for include in result.get("includes", [])
+            if include["path"] != resolved_main
+        ),
+    ]
     options["filename"] = str(main_path)
 
     return entries, errors, options

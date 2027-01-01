@@ -197,12 +197,14 @@ def test_clamped_totals_match_beancount_balance_at_cutoff() -> None:
     in-window postings; summed per account that equals the ledger's balance as
     of ``end`` (every posting dated before ``end``). Cross-check that against
     beancount, per account and per (currency, cost) lot. The synthesized
-    ``Equity:Opening-Balances`` contra is clamp-specific, so exclude it.
+    ``Equity:Opening-Balances`` contra and the ``Equity:Conversions:Current``
+    entry, which zeroes the cost of price conversions at the window's end, are
+    clamp-specific, so exclude them.
     """
     path = str(DATA / "long-example.beancount")
     begin, end = "2014-01-01", "2015-01-01"
     cutoff = datetime.date(2015, 1, 1)
-    opening = "Equity:Opening-Balances"
+    clamp_specific = {"Equity:Opening-Balances", "Equity:Conversions:Current"}
 
     rf_entries, _, _ = rf_loader.load_uncached(path)
     clamped = directives_from_json(
@@ -213,7 +215,7 @@ def test_clamped_totals_match_beancount_balance_at_cutoff() -> None:
     rf_inv = {
         a: v
         for a, v in _account_inventories(clamped).items()
-        if a != opening
+        if a not in clamp_specific
     }
 
     bc_entries, _, _ = beancount_loader.load_file(path)
@@ -225,7 +227,7 @@ def test_clamped_totals_match_beancount_balance_at_cutoff() -> None:
     bc_inv = {
         a: v
         for a, v in _account_inventories(before_cutoff).items()
-        if a != opening
+        if a not in clamp_specific
     }
 
     assert set(rf_inv) == set(bc_inv)
