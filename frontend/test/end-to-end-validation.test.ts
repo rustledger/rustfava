@@ -74,7 +74,9 @@ test("validate journal", async () => {
   const res = array(entry_validator)(data);
   ok(res.is_ok);
   const entries = res.unwrap();
-  equal(entries.length, 26);
+  // One fewer than upstream Fava: rustledger reports one entry less for
+  // the example ledger (see rustfava #192 for how its `pad` is expanded).
+  equal(entries.length, 25);
 });
 
 test("validate serialised entry types", async () => {

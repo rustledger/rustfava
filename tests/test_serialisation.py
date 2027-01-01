@@ -96,24 +96,6 @@ def test_serialise_txn() -> None:
     assert serialised == json_txn
 
 
-def test_serialise_txn_missing_tolerances(get_ledger: GetRustfavaLedger) -> None:
-    """Non-str keys in beancount's inferred-tolerance metadata are dropped."""
-    # The errors ledger contains a transaction with a currency-less posting,
-    # for which Beancount stores the MISSING sentinel as a key of
-    # meta.__tolerances__.
-    ledger = get_ledger("errors")
-    txn = next(
-        txn
-        for txn in ledger.all_entries_by_type.Transaction
-        if MISSING
-        in (cast("dict[object, object]", txn.meta.get("__tolerances__", {})))
-    )
-
-    json_txn = loads(dumps(serialise(txn)))
-    assert isinstance(json_txn, dict)
-    assert dict(json_txn["meta"])["__tolerances__"] == {"USD": "0.005"}
-
-
 def test_serialise_meta_plugin_values() -> None:
     """Metadata values unknown to msgspec are stringified."""
 

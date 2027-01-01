@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { formatPercentage } from "../../format.ts";
   import { _ } from "../../i18n.ts";
   import { router } from "../../router.ts";
   import { ctx } from "../../stores/format.ts";
@@ -46,7 +45,7 @@
 
   /** A rate, or an explicit "not defined" — which is not the same as zero. */
   const rate = (value: number | null): string =>
-    value == null ? _("n/a") : formatPercentage(value);
+    value == null ? _("n/a") : $ctx.percentage(value);
 </script>
 
 <form onsubmit={submit}>

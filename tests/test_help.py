@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from importlib.metadata import version
-
+from rustfava import __version__
 from rustfava.core.fava_options import DASHED_OPTION_NAMES
 from rustfava.help import HELP_PAGES
 from rustfava.help import render_help_page
@@ -15,7 +14,8 @@ def test_render_help_page() -> None:
 
     index = render_help_page("_index")
     assert index
-    assert version("beancount") in index
+    assert __version__ in index
+    assert "RUSTFAVA_VERSION" not in index
 
     options = render_help_page("options")
     assert options

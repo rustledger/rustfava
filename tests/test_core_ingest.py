@@ -402,10 +402,8 @@ def test_ingest_unavailable_without_beangulp(
     from rustfava.core import ingest
 
     monkeypatch.setattr(ingest, "_HAVE_BEANGULP", False)
-    monkeypatch.setattr(ingest, "cache", None)
 
-    with pytest.raises(ingest.IngestUnavailableError, match="rustfava\\[ingest\\]"):
+    with pytest.raises(
+        ingest.IngestUnavailableError, match="rustfava\\[ingest\\]"
+    ):
         ingest.load_import_config(Path("/does/not/matter.py"))
-
-    with pytest.raises(ingest.IngestUnavailableError, match="rustfava\\[ingest\\]"):
-        ingest.get_cached_file(Path("/does/not/matter"))

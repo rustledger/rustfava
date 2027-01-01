@@ -358,7 +358,9 @@ def test_incognito(test_data_dir: Path) -> None:
         render_amount = get_template_attribute(
             "macros/_commodity_macros.html", "render_amount"
         )
-        assert ">XX USD<" in render_amount(g.ledger, create.amount("10 USD"))
+        # rustfava renders at the currency's display precision (10 -> 10.00)
+        rendered = render_amount(g.ledger, create.amount("10 USD"))
+        assert ">XX.XX USD<" in rendered
 
     test_client = app.test_client()
     response = test_client.get("/example/api/commodities")

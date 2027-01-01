@@ -30,9 +30,6 @@ import {
 import { has_changes, raw_page_title } from "./sidebar/page-title.ts";
 import { has_current_mtime } from "./stores/mtime.ts";
 
-/** The navigation API is still rather new so only optionally depend on it for now. */
-const navigation_api = "navigation" in window ? window.navigation : null;
-
 /**
  * The Navigation API, which handles most routing if available.
  *

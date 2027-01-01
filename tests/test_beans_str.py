@@ -125,7 +125,7 @@ def test_to_string_balance_with_tolerance() -> None:
     # (see https://github.com/rustledger/rustfava/issues/144).
     toleranced = create.balance(
         {},
-        datetime.date(2024, 12, 31),
+        dt.date(2024, 12, 31),
         "Assets:DE:Bank",
         "900.00 EUR",
         tolerance=Decimal("0.05"),

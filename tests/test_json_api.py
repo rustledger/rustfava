@@ -4,7 +4,6 @@ import datetime as dt
 from decimal import Decimal
 from difflib import Differ
 from http import HTTPStatus
-from importlib.metadata import version
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -12,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 from msgspec.json import Decoder
 
+from rustfava import __version__
 from rustfava.beans.funcs import hash_entry
 from rustfava.context import g
 from rustfava.core.file import _sha256_str
@@ -950,7 +950,8 @@ def test_api_help(test_client: FlaskClient) -> None:
     )
     data = assert_api_success(response)
     assert isinstance(data, dict)
-    assert f"Fava <code>{version('fava')}</code>" in data["html"]
+    assert f"rustfava\n<code>{__version__}</code>" in data["html"]
+    assert "powered by rustledger" in data["html"]
     assert ["_index", "Index"] in data["pages"]
 
 
@@ -1161,16 +1162,33 @@ def test_api_etag_304(test_client: FlaskClient) -> None:
     assert response.data == b""
 
 
-def test_api_pydantic_validation_error(test_client: FlaskClient) -> None:
-    """Test Pydantic validation error handler."""
-    # Send invalid JSON to an endpoint expecting a specific structure
+def test_api_request_validation_error(test_client: FlaskClient) -> None:
+    """Requests that do not match an endpoint's parameters are rejected."""
+    # Wrong types: source should be a str and file_path may not be null.
     response = test_client.put(
         "/long-example/api/source",
-        json={"source": 123, "file_path": None},  # source should be str
+        json={"source": 123, "file_path": None},
     )
     assert response.status_code == HTTPStatus.BAD_REQUEST.value
     assert response.json
-    assert "Validation error" in response.json["error"]
+    assert response.json["title"] == "ValidationError"
+    assert "Invalid API request" in response.json["detail"]
+
+    # A sha256sum that is not 64 characters long cannot match anything.
+    response = test_client.put(
+        "/long-example/api/source",
+        json={"source": "", "file_path": "ledger.beancount", "sha256sum": "a"},
+    )
+    assert response.status_code == HTTPStatus.BAD_REQUEST.value
+    assert response.json
+    assert "length" in response.json["detail"]
+
+    # Neither can an empty entry hash.
+    response = test_client.put(
+        "/long-example/api/source_slice",
+        json={"entry_hash": "", "source": "", "sha256sum": "a" * 64},
+    )
+    assert response.status_code == HTTPStatus.BAD_REQUEST.value
 
 
 def test_api_returns_reports_both_metrics(
