@@ -4,6 +4,7 @@
     "includes": [
       "**",
       "!**/*.md",
+      "!**/*.svg",
       "!src/rustfava/**/*.html",
       "!desktop/**/*.html",
       "!tests/__snapshots__",

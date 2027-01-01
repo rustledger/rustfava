@@ -9,13 +9,13 @@
 
 import { execSync, spawnSync } from "node:child_process";
 import {
-  existsSync,
-  readFileSync,
-  mkdirSync,
-  writeFileSync,
   cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
 } from "node:fs";
-import { join, dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 const ROOT_DIR = join(dirname(import.meta.dir), "..");
 const CACHE_DIR = join(ROOT_DIR, ".cache", "rustledger");
@@ -60,7 +60,9 @@ function getGitRef(dir: string): string | null {
         encoding: "utf-8",
       },
     ).trim();
-    if (tag) return tag;
+    if (tag) {
+      return tag;
+    }
     return execSync("git rev-parse HEAD", {
       cwd: dir,
       encoding: "utf-8",
@@ -78,7 +80,9 @@ function getLatestTag(): string {
       { encoding: "utf-8" },
     );
     const match = output.match(/refs\/tags\/(v[^\s^]+)/);
-    if (match) return match[1];
+    if (match) {
+      return match[1];
+    }
     throw new Error("No tags found");
   } catch (_err) {
     console.error("Failed to get latest tag, falling back to main");
@@ -105,7 +109,9 @@ function cloneRepo(ref: string): string {
 }
 
 function getCurrentRef(): string | null {
-  if (!existsSync(CACHE_DIR)) return null;
+  if (!existsSync(CACHE_DIR)) {
+    return null;
+  }
   return getGitRef(CACHE_DIR);
 }
 

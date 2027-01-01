@@ -28,6 +28,11 @@ frontend:
 frontend-deps:
     cd frontend && bun install
 
+# Rebuild the frontend whenever its sources change
+[group('build')]
+watch: frontend-deps
+    uv run watchfiles "just frontend" frontend/src frontend/css
+
 # ============================================================================
 # Python Development
 # ============================================================================

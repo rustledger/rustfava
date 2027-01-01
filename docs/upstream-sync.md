@@ -124,6 +124,7 @@ git cherry-pick --skip
 | Date       | PR  | Commits | Notes                                |
 | ---------- | --- | ------- | ------------------------------------ |
 | 2026-01-25 | #22 | 2       | Extension types, router improvements |
+| 2027-01-01 |     | 245     | Merge of `beancount/fava` main at `2d6154d4` (see below) |
 
 ## Upstream Monitoring
 
@@ -134,3 +135,28 @@ Consider setting up notifications for upstream releases:
    [Fava changelog](https://github.com/beancount/fava/blob/main/CHANGELOG.md)
    periodically
 1. Sync quarterly or when significant features are added
+
+## The January 2027 sync
+
+This one was a `git merge` of upstream `main` rather than a series of
+cherry-picks: a year of upstream work had rewritten the serialisation, the JSON
+API, the filter and date parsers and the journal (now rendered in the frontend),
+and those changes only make sense together. If it lands as a merge commit (not
+squashed), `git merge-base` with upstream is the merged commit and the next sync
+starts from there.
+
+What the merge settled, and what a later sync should expect:
+
+- **Serialisation and JSON** follow upstream: `msgspec` structs, decimals sent
+  as strings, errors as RFC 9457 problem details. `simplejson`, `pydantic`,
+  `ply` and `markdown2` are no longer dependencies.
+- **Kept from rustfava** where upstream has a Beancount-specific equivalent: the
+  build backend (`_build_backend.py`, not hatchling), bun instead of npm (so no
+  `package-lock.json` and no frontend SBOM), the optional `beangulp` import, the
+  ETag on API responses, the returns report.
+- **Not carried over**: Python plugins in `contrib/personal_ledger`, because
+  rustfava does not run Python plugins that a ledger declares.
+- Upstream files that moved are renamed by git (`src/fava` to `src/rustfava`),
+  but new upstream files arrive with `fava` imports: rename them, and the
+  identifiers rustfava renamed (`FavaLedger`, `FavaAPIError`, `FavaOptions`,
+  `FavaExtensionBase`, `FavaPriceMap`, `FavaJSONProvider`).

@@ -43,9 +43,18 @@
   const amount = (value: string): string =>
     reporting === "" ? value : $ctx.amount(Number(value), reporting);
 
-  /** A rate, or an explicit "not defined" — which is not the same as zero. */
-  const rate = (value: number | null): string =>
-    value == null ? _("n/a") : $ctx.percentage(value);
+  /**
+   * A rate, or an explicit "not defined" — which is not the same as zero.
+   *
+   * `percentage` formats a share of a total and drops the sign, but a return
+   * can be a loss, so the sign is put back here.
+   */
+  const rate = (value: number | null): string => {
+    if (value == null) {
+      return _("n/a");
+    }
+    return `${value < 0 ? "-" : ""}${$ctx.percentage(value)}`;
+  };
 </script>
 
 <form onsubmit={submit}>
