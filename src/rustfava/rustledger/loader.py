@@ -14,6 +14,8 @@ from rustfava.rustledger.backend import get_engine
 from rustfava.rustledger.options import options_from_json
 from rustfava.rustledger.types import cost_number_values
 from rustfava.rustledger.types import directives_from_json
+from rustfava.rustledger.wasm_plugins import is_wasm_plugin
+from rustfava.rustledger.wasm_plugins import run_wasm_plugins
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -22,6 +24,10 @@ if TYPE_CHECKING:
     from rustfava.beans.abc import Directive
     from rustfava.beans.types import BeancountOptions
     from rustfava.helpers import BeancountError
+
+# How the engine's message for a ``.wasm`` plugin it cannot run begins (after
+# the plugin's name); rustfava runs those plugins itself.
+_NO_WASM_RUNTIME = "requires the wasm-plugins feature"
 
 # Same-date ordering used by beancount (``beancount.core.data.sorted``): open
 # before balance before the rest, document/close last. The rustledger engine
@@ -322,6 +328,20 @@ def load_uncached(
     entries = _sort_entries(list(directives_from_json(entries_json)))
     errors = list(_errors_from_json(result.get("errors", []), str(main_path)))
     options = options_from_json(options_json)
+
+    # The engine is a WebAssembly component and cannot run the ledger's
+    # ``.wasm`` plugins inside itself: it says so and carries on. Run them
+    # here, and put what they report in place of that refusal.
+    plugins = result.get("plugins", [])
+    if any(is_wasm_plugin(str(plugin.get("name", ""))) for plugin in plugins):
+        errors = [
+            error
+            for error in errors
+            if _NO_WASM_RUNTIME not in str(error.message)
+        ]
+        errors.extend(
+            run_wasm_plugins(plugins, entries_json, options_json, main_path)
+        )
 
     # Set include list and filename in options
     # The engine lists the main file too, by its resolved path; keep the name
