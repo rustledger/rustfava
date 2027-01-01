@@ -47,6 +47,10 @@ from rustfava.util.date import local_today
 if TYPE_CHECKING:
     from collections.abc import Generator
 
+# The day the test run started on, which is the day that the ledgers loaded
+# early in the run hold as "today" (see `snapshot`).
+_SESSION_START_DAY = local_today()
+
 
 class SnapshotFunc(Protocol):
     """Callable protocol for the snapshot function."""
@@ -191,7 +195,11 @@ def snapshot(
         # print strings directly, otherwise try pretty-printing
         out = data if isinstance(data, str) else pformat(data)
         # replace today
-        out = out.replace(str(local_today()), "TODAY")
+        # A ledger is loaded once and snapshots of it are taken for the rest
+        # of the run, so over midnight the data holds the day the run started
+        # on while "today" has moved on: mask both.
+        for day in {_SESSION_START_DAY, local_today()}:
+            out = out.replace(str(day), "TODAY")
         # replace entry hashes (hex strings from beancount or integers
         # from rustledger)
         out = re.sub(r'_hash": ?"[0-9a-f]+', '_hash":"ENTRY_HASH', out)
